@@ -28,6 +28,7 @@
 不做的路（理由）：
 - **不讀任何憑證、不打廠商用量 API**：Anthropic 不允許第三方「收集、儲存或轉介 Claude.ai 憑證或 session token」（agent-speed QUOTAS 第 1 節同一判斷）；Claude 的 `api/oauth/usage` 因此不用。Codex 的 `chatgpt.com/backend-api/wham/usage` 本機實測可用，但要讀 `auth.json` 的 token，且刷新 token 會讓官方 App 被登出；Codex 每用一次就會寫新的 rate_limits，本機記錄已夠用，與 agent-speed 的選擇一致。
 - **不改 Claude Code 的 `settings.json`**（agent-speed 的 status line 橋接）：v1 不做，桌面版快取已涵蓋同一帳號；之後有只用 CLI 的使用者再議。
+- **不讀 Gemini App（桌面版）的額度**：Windows 桌面版（1.21.1，程式在 `%LOCALAPPDATA%\Google\Gemini`，資料在 `%APPDATA%\Gemini`）是包 `gemini.google.com` 的 Electron 殼。2026-11-28 本機實測：HTTP 快取只有靜態資源、Local Storage 只有統計用的鍵、沒有 IndexedDB 與 Service Worker、`logs\gemini.log` 沒有用量。額度只在 `gemini.google.com/usage`，要帶登入 cookie 向 Google 要，違反第一條；使用者 2026-11-28 選「先不做」。Antigravity 的「Gemini」群組是 Antigravity 自己的額度，不是 Gemini App 的。
 
 ## 3. 決策表
 
