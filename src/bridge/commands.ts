@@ -10,6 +10,8 @@ import {
   type SettingsPage,
   type SettingsPatch,
   type SourceId,
+  type UpdateStatus,
+  type WindowTarget,
 } from "./contract";
 
 // Typed wrappers for every command and event in PLAN 4.3. Tauri maps camelCase argument keys
@@ -20,7 +22,7 @@ export const refresh = (source?: SourceId) =>
   call<void>("refresh", source ? { source } : {});
 export const getSettings = () => call<Settings>("settings_get");
 export const patchSettings = (patch: SettingsPatch) => call<Settings>("settings_patch", { patch });
-export const showWindow = (target: "panel" | "settings", page?: SettingsPage) =>
+export const showWindow = (target: WindowTarget, page?: SettingsPage) =>
   call<void>("window_show", page ? { target, page } : { target });
 export const hidePanel = () => call<void>("panel_hide");
 export const fitPanel = (height: number) => call<void>("panel_fit", { height });
@@ -35,9 +37,18 @@ export const resetData = () => call<void>("data_reset");
 export const getAppInfo = () => call<AppInfo>("app_info");
 export const quitApp = () => call<void>("app_quit");
 
+// Auto-update (PLAN 4.4). Check and install resolve with the status they ended in; a successful
+// Windows install never resolves because the process exits.
+export const getUpdateStatus = () => call<UpdateStatus>("update_status");
+export const checkForUpdate = () => call<UpdateStatus | null>("update_check");
+export const installUpdate = () => call<UpdateStatus | null>("update_install");
+export const cancelUpdate = () => call<boolean>("update_cancel");
+export const fitUpdate = (height: number) => call<void>("update_fit", { height });
+
 export const onState = (handler: (state: AppState) => void) => subscribe(EVENTS.state, handler);
 export const onSettings = (handler: (settings: Settings) => void) =>
   subscribe(EVENTS.settings, handler);
 export const onNavigate = (handler: (payload: NavigatePayload) => void) =>
   subscribe(EVENTS.navigate, handler);
 export const onPanelShown = (handler: () => void) => subscribe(EVENTS.panelShown, handler);
+export const onUpdate = (handler: (status: UpdateStatus) => void) => subscribe(EVENTS.update, handler);

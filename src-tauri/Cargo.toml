@@ -29,8 +29,12 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 open = "5"
 sys-locale = "0.3"
 zip = { version = "2", default-features = false, features = ["deflate"] }
+base64 = "0.22"
+ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
+url = "2"
 
 [target.'cfg(windows)'.dependencies]
+sha2 = "0.10.9"
 winreg = "0.55"
 windows = { version = "0.61", features = [
     "Win32_Foundation",
@@ -40,6 +44,7 @@ windows = { version = "0.61", features = [
     "Win32_Graphics_Dxgi_Common",
     "Win32_Graphics_Gdi",
     "Win32_Security",
+    "Win32_Storage_FileSystem",
     "Win32_System_Com",
     "Win32_System_LibraryLoader",
     "Win32_System_Registry",
@@ -59,3 +64,5 @@ tempfile = "3"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+# Recompiles the Windows version resource with the approved FileDescription (build.rs).
+embed-resource = "3"

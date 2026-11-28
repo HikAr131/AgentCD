@@ -171,6 +171,7 @@ export const zhCN = {
         issuesNote: "遇到问题或有想法，到 GitHub Issues 告诉我。",
         issuesAria: "在浏览器打开 AgentCD 的 GitHub Issues 页",
       },
+      maintenanceLabel: "更新与诊断",
       logsTitle: "日志与诊断",
       logsNote: "只存在本机，发给谁由你决定。",
       openLogs: "打开日志文件夹",
@@ -226,6 +227,7 @@ export const zhCN = {
     componentsTitle: "第三方组件",
     componentsIntro:
       "本软件用到的第三方开源组件版权归原作者所有，按各自的许可证使用；下面逐个列出名称、版本与许可证，点开可看许可证全文。",
+    groups: { cargo: "Rust 组件", npm: "npm 组件" },
     agentSpeedNote: "额度读取规则参考",
     contactTitle: "联系",
     contact: "问题与建议欢迎到关于页列出的任一渠道告诉作者，也可以点侧栏的「反馈问题」。",
@@ -253,6 +255,44 @@ export const zhCN = {
       "把诊断包添加为附件，然后发送。找不到文件就点「在文件夹中显示」，把它直接拖进邮件窗口。正文可以不写，你的描述已经在诊断包里。",
     addressLabel: "收件人电子邮件地址",
     prefill: "{name}：{message}（{code}）",
+  },
+  // Auto-update, copy from the shared small-tool update prompt (通用方案 5.1).
+  update: {
+    title: "有新版本 v{version}",
+    lead: "当前是 v{current}，之后也可以在「关于」里随时更新。",
+    notesTitle: "这次更新",
+    moreNotes: "查看完整说明",
+    moreNotesAria: "在浏览器打开发布页，查看完整说明",
+    footInstall: "更新会下载并校验新版，然后重新启动；没成功会自动换回旧版。",
+    footDownload: "会在浏览器打开下载页。",
+    later: "稍后再说",
+    install: "立即更新",
+    download: "去下载",
+    downloading: "正在下载…",
+    restarting: "正在重新启动…",
+    cancelDownload: "取消下载",
+    cancelling: "正在取消…",
+    cancelled: "已取消下载，之后可以随时更新。",
+    current: "AgentCD v{version}",
+    aboutTitle: "软件更新",
+    check: "检查更新",
+    checking: "正在检查…",
+    upToDate: "已是最新版本",
+    available: "有新版本 v{version}",
+    navBadge: "有新版本",
+    errors: {
+      network:
+        "连不上 GitHub。这是网络的问题，不是 AgentCD 的问题。请确认这台电脑能打开 github.com；用了代理的话，确认代理已经开启。",
+      download:
+        "新版没有下载完。这是网络的问题，不是 AgentCD 的问题。请确认网络稳定；用了代理的话，确认代理已经开启，然后再试一次。",
+      replace:
+        "没能换上新版，旧版照常可用。这是系统的问题，不是 AgentCD 的问题。请确认 AgentCD 所在的文件夹不是只读的，文件也没有被安全软件或其他程序占用。",
+      manifest: "读不懂收到的更新信息，已停止更新，没有改动任何文件。请稍后再试。",
+      signature: "收到的更新信息没有通过签名核对，已停止更新，没有改动任何文件。",
+      verify: "下载的新版没有通过校验，已停止更新，没有改动任何文件。请再试一次。",
+      busy: "已经有一项更新在进行，请稍后再试。",
+      unknown: "更新时出错，暂时判断不出原因。请点「反馈问题…」把诊断包发给作者。",
+    },
   },
 };
 

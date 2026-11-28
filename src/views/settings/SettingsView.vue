@@ -7,6 +7,7 @@ import { requestFeedback, watchPendingFeedback } from "../../app/feedback";
 import { onNavigate } from "../../bridge/commands";
 import type { SettingsPage } from "../../bridge/contract";
 import { connect } from "../../bridge/store";
+import { connectUpdate, updateAvailable } from "../../bridge/update";
 import { messages } from "../../i18n";
 import UiIcon from "../../ui/UiIcon.vue";
 import UiToastHost from "../../ui/UiToastHost.vue";
@@ -63,7 +64,7 @@ function onNavKey(event: KeyboardEvent, index: number) {
 onMounted(async () => {
   setFailureReporter(requestFeedback);
   disposers.push(watchPendingFeedback(), await onNavigate(({ page: next }) => void go(next)));
-  await connect();
+  await Promise.all([connect(), connectUpdate()]);
 });
 
 onBeforeUnmount(() => {
@@ -93,6 +94,10 @@ onBeforeUnmount(() => {
         >
           <UiIcon :name="item.icon" :size="18" />
           <span class="nav-item__label">{{ item.label }}</span>
+          <template v-if="item.id === 'about' && updateAvailable">
+            <span class="nav-item__dot" aria-hidden="true" />
+            <span class="sr-only">{{ m.update.navBadge }}</span>
+          </template>
         </button>
       </nav>
       <div class="sidebar__foot">
@@ -210,6 +215,15 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* An update is waiting (通用方案 5.1): one small accent dot, no badge count. */
+.nav-item__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--accent);
 }
 .main {
   display: flex;

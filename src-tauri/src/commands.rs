@@ -6,7 +6,9 @@ use crate::app::{
     paths,
     settings::{self, Settings},
     state::{lock, Anchor, Shared},
-    tray, windows,
+    tray,
+    updater::{self, UpdateService, UpdateStatus},
+    windows,
 };
 use agentcd_core::SourceId;
 use serde::Serialize;
@@ -92,6 +94,21 @@ pub fn apply_settings_patch(app: &AppHandle, patch: &Map<String, Value>) -> Repl
     Ok(next)
 }
 
+/// Stores the version the update window opened for (not patchable from the UI).
+pub fn record_prompted_version(app: &AppHandle, version: &str) -> Reply<()> {
+    let _guard = lock(&PATCHING);
+    let shared = app.state::<Shared>();
+    let mut next = shared.settings();
+    if next.prompted_version.as_deref() == Some(version) {
+        return Ok(());
+    }
+    next.prompted_version = Some(version.to_string());
+    settings::save(&shared.data, &next).map_err(|_| code("saveFailed"))?;
+    *lock(&shared.settings) = next;
+    let _ = app.emit("agentcd://settings", with_autostart(app, shared.settings()));
+    Ok(())
+}
+
 fn apply_effects(app: &AppHandle, before: &Settings, next: &Settings) {
     let shared = app.state::<Shared>();
     if before.appearance != next.appearance {
@@ -132,8 +149,53 @@ pub async fn window_show(app: AppHandle, target: String, page: Option<String>) -
                 return Err(code("windowFailed"));
             }
         }
+        "update" => {
+            if !windows::show_update(&app) {
+                return Err(code("windowFailed"));
+            }
+        }
         _ => return Err(code("unknownWindow")),
     }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- update
+// A refused request (another step running, no verified update) rejects with the `UpdateError`
+// code and leaves the status alone; every other outcome is in the returned `UpdateStatus`.
+
+#[tauri::command]
+pub fn update_status(service: State<'_, UpdateService>) -> UpdateStatus {
+    service.snapshot()
+}
+
+#[tauri::command]
+pub async fn update_check(app: AppHandle) -> Reply<UpdateStatus> {
+    tauri::async_runtime::spawn_blocking(move || updater::check_manual(&app))
+        .await
+        .map_err(|_| code("unknown"))?
+        .map_err(|error| code(error.code()))
+}
+
+/// Windows: does not return when the new version takes over (this process exits).
+#[tauri::command]
+pub async fn update_install(app: AppHandle) -> Reply<UpdateStatus> {
+    tauri::async_runtime::spawn_blocking(move || updater::install(&app))
+        .await
+        .map_err(|_| code("unknown"))?
+        .map_err(|error| code(error.code()))
+}
+
+#[tauri::command]
+pub fn update_cancel(app: AppHandle) -> bool {
+    updater::cancel(&app)
+}
+
+#[tauri::command]
+pub fn update_fit(app: AppHandle, height: f64) -> Reply<()> {
+    if !height.is_finite() {
+        return Err(code("invalidSize"));
+    }
+    windows::fit_update(&app, height);
     Ok(())
 }
 

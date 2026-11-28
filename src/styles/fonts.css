@@ -1,9 +1,12 @@
 /* Resource Han Rounded CN Medium, subset to the glyphs the interface uses (scripts/subset_fonts.py).
-   A single weight: never let the browser synthesise bold or italic from it. */
+   A single weight: never let the browser synthesise bold or italic from it.
+   Its curly quotes (U+2018–201D) are full-width CJK glyphs ("You’ re"); the English copy takes
+   them from the system font instead. */
 @font-face {
   font-family: "AgentCD Sans";
   font-style: normal;
   font-weight: 500;
   font-display: block;
   src: url("/fonts/AgentCDSans-Medium.woff2") format("woff2");
+  unicode-range: U+0000-2017, U+201E-10FFFF;
 }

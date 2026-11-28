@@ -82,6 +82,9 @@ pub struct Settings {
     pub notify_reset: bool,
     pub notify_low: bool,
     pub low_threshold: u8,
+    /// The last version the update window opened for by itself. Written only by the updater;
+    /// `apply_patch` refuses it.
+    pub prompted_version: Option<String>,
 }
 
 impl Default for Settings {
@@ -98,6 +101,7 @@ impl Default for Settings {
             notify_reset: true,
             notify_low: true,
             low_threshold: 20,
+            prompted_version: None,
         }
     }
 }
@@ -308,11 +312,66 @@ mod tests {
             json!({"sources":{"cursor":true}}),
             json!({"orbVisible":"yes"}),
             json!({"schemaVersion":2}),
+            json!({"promptedVersion":"9.9.9"}),
+            json!({"promptedVersion":null}),
         ] {
             assert!(
                 apply_patch(&base, bad.as_object().unwrap()).is_err(),
                 "{bad}"
             );
         }
+    }
+
+    #[test]
+    fn a_file_from_before_prompted_version_loads_unchanged() {
+        let dir = tempfile::tempdir().unwrap();
+        let older = json!({
+            "schemaVersion": 1,
+            "appearance": "dark",
+            "language": "en",
+            "launchAtLogin": true,
+            "orbVisible": false,
+            "taskbarVisible": false,
+            "resetStyle": "date",
+            "sources": {"codex": true, "claude": false, "antigravity": true},
+            "notifyReset": false,
+            "notifyLow": true,
+            "lowThreshold": 10
+        });
+        fs::write(path(dir.path()), serde_json::to_vec(&older).unwrap()).unwrap();
+        let loaded = load(dir.path());
+        assert!(!loaded.first_run);
+        let expected = Settings {
+            schema_version: 1,
+            appearance: Appearance::Dark,
+            language: Language::En,
+            launch_at_login: true,
+            orb_visible: false,
+            taskbar_visible: false,
+            reset_style: ResetStyle::Date,
+            sources: SourceToggles {
+                codex: true,
+                claude: false,
+                antigravity: true,
+            },
+            notify_reset: false,
+            notify_low: true,
+            low_threshold: 10,
+            prompted_version: None,
+        };
+        assert_eq!(loaded.settings, expected);
+        assert_eq!(SCHEMA_VERSION, 1);
+        assert!(
+            path(dir.path()).exists(),
+            "an older file is read, not backed up"
+        );
+
+        let mut next = loaded.settings;
+        next.prompted_version = Some("0.0.2".into());
+        save(dir.path(), &next).unwrap();
+        let written: Value = serde_json::from_slice(&fs::read(path(dir.path())).unwrap()).unwrap();
+        assert_eq!(written["promptedVersion"], "0.0.2");
+        assert_eq!(written["schemaVersion"], 1);
+        assert_eq!(load(dir.path()).settings, next);
     }
 }

@@ -9,7 +9,12 @@
     "build": "vue-tsc --noEmit && vite build",
     "typecheck": "vue-tsc --noEmit",
     "test": "vitest run",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "release": "node tools/release.mjs",
+    "test:update": "node tools/test-update.mjs",
+    "test:tools": "node --test \"tools/*.test.mjs\" \"scripts/*.test.mjs\"",
+    "notices": "node scripts/build-notices.mjs",
+    "notices:check": "node scripts/build-notices.mjs --check"
   },
   "dependencies": {
     "@tauri-apps/api": "2.12.5",

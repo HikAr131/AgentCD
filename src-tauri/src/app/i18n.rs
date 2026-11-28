@@ -63,6 +63,41 @@ pub fn first_run_notice(lang: Lang) -> &'static str {
     }
 }
 
+/// After the new version took over from the old one.
+pub fn update_done(lang: Lang, version: &str) -> String {
+    match lang {
+        Lang::ZhCn => format!("AgentCD 已更新到 v{version}"),
+        Lang::En => format!("AgentCD was updated to v{version}"),
+    }
+}
+
+/// The old version started again because the new one did not get ready.
+pub fn update_failed(lang: Lang) -> &'static str {
+    match lang {
+        Lang::ZhCn => "更新没成功，已恢复旧版",
+        Lang::En => "The update didn't finish; AgentCD went back to the previous version.",
+    }
+}
+
+/// A start from a copy an update left behind (`.new.exe` / `.old.exe`) that could not be put
+/// back under the original name. `running`: another AgentCD holds the files.
+pub fn update_startup_failed(lang: Lang, running: bool) -> &'static str {
+    match (lang, running) {
+        (Lang::ZhCn, true) => {
+            "AgentCD 正在运行，旧版没有恢复。请先退出 AgentCD，再打开这个文件。"
+        }
+        (Lang::ZhCn, false) => {
+            "这是更新时留下的副本，没能改回原来的名字。请打开同一文件夹里名字不带 .new 或 .old 的 AgentCD。"
+        }
+        (Lang::En, true) => {
+            "AgentCD is already running, so the previous version wasn't restored. Quit AgentCD, then open this file again."
+        }
+        (Lang::En, false) => {
+            "This copy was left behind by an update and couldn't get its original name back. Open the AgentCD in the same folder whose name has no .new or .old."
+        }
+    }
+}
+
 pub fn window_label(lang: Lang, window: &QuotaWindow) -> String {
     let span = match (window.kind, window.minutes) {
         (WindowKind::FiveHour, _) => match lang {
@@ -246,6 +281,23 @@ mod tests {
             minutes,
             used_percent: 0.0,
             resets_at_ms: None,
+        }
+    }
+
+    #[test]
+    fn update_notices() {
+        assert_eq!(update_done(Lang::ZhCn, "0.0.2"), "AgentCD 已更新到 v0.0.2");
+        assert_eq!(
+            update_done(Lang::En, "0.0.2"),
+            "AgentCD was updated to v0.0.2"
+        );
+        assert_eq!(update_failed(Lang::ZhCn), "更新没成功，已恢复旧版");
+        assert!(update_failed(Lang::En).contains("previous version"));
+        for lang in [Lang::ZhCn, Lang::En] {
+            assert_ne!(
+                update_startup_failed(lang, true),
+                update_startup_failed(lang, false)
+            );
         }
     }
 

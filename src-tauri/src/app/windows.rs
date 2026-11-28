@@ -1,4 +1,4 @@
-//! The three windows: the tray panel, the floating orb and the settings window.
+//! The windows: the tray panel, the floating orb, the settings window and the update window.
 use crate::app::{
     paths,
     placement::{self, Rect},
@@ -16,11 +16,16 @@ use tauri::{
 pub const PANEL: &str = "panel";
 pub const ORB: &str = "orb";
 pub const SETTINGS: &str = "settings";
+pub const UPDATE: &str = "update";
 
 const PANEL_WIDTH: f64 = 360.0;
 const PANEL_MIN_HEIGHT: f64 = 120.0;
 const PANEL_MAX_HEIGHT: f64 = 560.0;
 const SETTINGS_SIZE: (f64, f64) = (720.0, 480.0);
+const UPDATE_WIDTH: f64 = 420.0;
+const UPDATE_HEIGHT: f64 = 240.0;
+const UPDATE_MIN_HEIGHT: f64 = 180.0;
+const UPDATE_MAX_HEIGHT: f64 = 520.0;
 const GAP: f64 = 12.0;
 /// A tray click right after the panel lost focus to that same click closes it, not reopens it.
 const REOPEN_GUARD: Duration = Duration::from_millis(350);
@@ -391,8 +396,122 @@ pub fn show_settings(app: &AppHandle, page: Option<&str>) -> bool {
     true
 }
 
+// ---------------------------------------------------------------- update
+
+/// Top-left corner that centres `size` in `work`, never above or left of it.
+fn centered(size: (f64, f64), work: Rect) -> (f64, f64) {
+    (
+        (work.x + ((work.width - size.0) / 2.0).max(0.0)).round(),
+        (work.y + ((work.height - size.1) / 2.0).max(0.0)).round(),
+    )
+}
+
+fn center_update(app: &AppHandle, window: &WebviewWindow) {
+    let Some(monitor) = app.primary_monitor().ok().flatten() else {
+        return;
+    };
+    let area = monitor.work_area();
+    let work = Rect {
+        x: f64::from(area.position.x),
+        y: f64::from(area.position.y),
+        width: f64::from(area.size.width),
+        height: f64::from(area.size.height),
+    };
+    // Sized by the primary monitor's scale: the window may still sit on another monitor.
+    let scale = monitor.scale_factor();
+    let height = window
+        .inner_size()
+        .ok()
+        .zip(window.scale_factor().ok())
+        .map(|(size, own)| f64::from(size.height) / own)
+        .unwrap_or(UPDATE_HEIGHT);
+    let (x, y) = centered((UPDATE_WIDTH * scale, height * scale), work);
+    let _ = window.set_position(PhysicalPosition::new(x as i32, y as i32));
+}
+
+/// Opens (or brings forward) the update window. `false` when it could not be created.
+pub fn show_update(app: &AppHandle) -> bool {
+    let window = match app.get_webview_window(UPDATE) {
+        Some(window) => window,
+        None => {
+            let Ok(window) = builder_at(app, UPDATE, "index.html?view=update")
+                .inner_size(UPDATE_WIDTH, UPDATE_HEIGHT)
+                .resizable(false)
+                .maximizable(false)
+                .decorations(false)
+                .shadow(true)
+                .skip_taskbar(false)
+                .focused(true)
+                .build()
+            else {
+                crate::log_warn!("update window could not be created");
+                return false;
+            };
+            center_update(app, &window);
+            window
+        }
+    };
+    hide_panel(app);
+    let _ = window.unminimize();
+    let _ = window.show();
+    let _ = window.set_focus();
+    true
+}
+
+/// Fits the update window to its content and keeps its centre where it was.
+pub fn fit_update(app: &AppHandle, height: f64) {
+    let Some(window) = app.get_webview_window(UPDATE) else {
+        return;
+    };
+    let height = height.clamp(UPDATE_MIN_HEIGHT, UPDATE_MAX_HEIGHT).round();
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let (Ok(position), Ok(before)) = (window.outer_position(), window.outer_size()) else {
+        return;
+    };
+    if (f64::from(before.height) / scale - height).abs() < 1.0 {
+        return;
+    }
+    let center_y = f64::from(position.y) + f64::from(before.height) / 2.0;
+    let _ = window.set_size(LogicalSize::new(UPDATE_WIDTH, height));
+    let after = window
+        .outer_size()
+        .map(|size| (f64::from(size.width), f64::from(size.height)))
+        .unwrap_or((UPDATE_WIDTH * scale, height * scale));
+    let target = (f64::from(position.x), (center_y - after.1 / 2.0).round());
+    let center_x = target.0 + after.0 / 2.0;
+    let target = match work_area_at(app, center_x, center_y) {
+        Some(work) => placement::keep_inside(target, after, work),
+        None => target,
+    };
+    let _ = window.set_position(PhysicalPosition::new(target.0 as i32, target.1 as i32));
+}
+
 pub fn apply_theme(app: &AppHandle, appearance: Appearance) {
     for window in app.webview_windows().values() {
         let _ = window.set_theme(theme(appearance));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn update_window_centres_in_the_work_area() {
+        let work = Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 1920.0,
+            height: 1032.0,
+        };
+        assert_eq!(centered((420.0, 240.0), work), (750.0, 396.0));
+        let second = Rect {
+            x: -2560.0,
+            y: 40.0,
+            width: 2560.0,
+            height: 1400.0,
+        };
+        assert_eq!(centered((630.0, 360.0), second), (-1595.0, 560.0));
+        assert_eq!(centered((3000.0, 240.0), work).0, 0.0);
     }
 }

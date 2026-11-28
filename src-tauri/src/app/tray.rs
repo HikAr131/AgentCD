@@ -159,6 +159,13 @@ fn tray(app: &AppHandle) -> Option<TrayIcon> {
     app.tray_by_id(TRAY_ID)
 }
 
+/// Takes the icon out of the notification area for good (before an update hands over).
+pub fn detach(app: &AppHandle) {
+    if let Some(tray) = app.remove_tray_by_id(TRAY_ID) {
+        let _ = tray.set_visible(false);
+    }
+}
+
 pub fn refresh_menu(app: &AppHandle) {
     let shared = app.state::<Shared>();
     let settings = shared.settings();

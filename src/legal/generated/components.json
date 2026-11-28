@@ -1,0 +1,12 @@
+{
+  "featured": [
+    {"id":"lucide","name":"Lucide","version":"1.55.0","license":"ISC","copyright":"Copyright (c) Lucide Icons and Contributors","texts":[{"name":"ISC","ref":"ee35498e6684"}]},
+    {"id":"resource-han-rounded","name":"Resource Han Rounded","version":"0.990","license":"OFL-1.1","copyright":"Copyright © 2018—2022 Cyano Hao. Portions © 2014-2021 Adobe","texts":[{"name":"SIL Open Font License 1.1","ref":"dabab88a86ca"}]},
+    {"id":"agent-speed","name":"agent-speed","version":"spec/QUOTAS.md","license":"MIT","copyright":"Copyright (c) 2026 zoefix","texts":[{"name":"MIT","ref":"c61cb9e04bdd"}]},
+    {"id":"platform-icons","name":"Douyin · Bilibili · Xiaohongshu icons","version":"2026-10-17","license":"CC BY 4.0 / Remix Icon License / CC0 1.0","copyright":"Streamline · Remix Design · Simple Icons","texts":[{"name":"NOTICE","ref":"0de830ac1f00"},{"name":"Streamline Logos README","ref":"23eb80e1a842"},{"name":"CC BY 4.0","ref":"fe7b4ce83b83"},{"name":"Remix Icon License","ref":"47727e42990c"},{"name":"Simple Icons LICENSE","ref":"64806c781f17"},{"name":"Simple Icons DISCLAIMER","ref":"685937e412c0"}]},
+    {"id":"fontisto-github","name":"GitHub icon (Fontisto, via SVG Repo #394174)","version":"2026-11-27","license":"MIT","copyright":"Copyright (c) 2017 Fontisto (@kenangundogan)","texts":[{"name":"MIT","ref":"cb4a25f42ded"}]},
+    {"id":"webview2-bootstrapper","name":"Microsoft Edge WebView2 Evergreen Bootstrapper","version":"1.3.307.15","license":"Microsoft redistributable","copyright":"Copyright (C) Microsoft Corporation","texts":[{"name":"NOTICE","ref":"c845c6c935b5"}]},
+    {"id":"webview2-sdk","name":"Microsoft Edge WebView2 SDK (WebView2LoaderStatic.lib)","version":"1.0.3800.47","license":"BSD-3-Clause","copyright":"Copyright (C) Microsoft Corporation","note":"Statically linked into AgentCD.exe (Windows) through webview2-com-sys 0.39.1.","texts":[{"name":"LICENSE.txt","ref":"0af8f1b80751"},{"name":"NOTICE.txt","ref":"ee9973a1c8ac"}]}
+  ],
+  "groups": [{"id":"cargo","count":335},{"id":"npm","count":26}]
+}

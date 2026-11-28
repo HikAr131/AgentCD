@@ -15,6 +15,7 @@ pub mod taskbar;
 pub mod toast;
 pub mod tray;
 pub mod tray_render;
+pub mod updater;
 #[cfg(windows)]
 pub mod webview_setup;
 pub mod window_state;

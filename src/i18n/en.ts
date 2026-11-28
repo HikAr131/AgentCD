@@ -177,6 +177,7 @@ export const en: Messages = {
         issuesNote: "Hit a problem or have an idea? Tell me on GitHub Issues.",
         issuesAria: "Open AgentCD’s GitHub Issues in the browser",
       },
+      maintenanceLabel: "Updates and Diagnostics",
       logsTitle: "Logs and Diagnostics",
       logsNote: "Kept on this computer. You decide who gets them.",
       openLogs: "Open Log Folder",
@@ -232,6 +233,7 @@ export const en: Messages = {
     componentsTitle: "Third-Party Components",
     componentsIntro:
       "The open-source components used here belong to their authors and are used under their licences. Each is listed with its version and licence; open one to read the full text.",
+    groups: { cargo: "Rust Crates", npm: "npm Packages" },
     agentSpeedNote: "Usage-reading rules adapted from",
     contactTitle: "Contact",
     contact: "Send questions and suggestions through any channel on the About page, or use Report a Problem in the sidebar.",
@@ -259,5 +261,44 @@ export const en: Messages = {
       "Attach the diagnostics package and send. If you can’t find it, click “Show in Folder” and drag the file into the message. The body can stay empty; your description is already in the package.",
     addressLabel: "Recipient email address",
     prefill: "{name}: {message} ({code})",
+  },
+  update: {
+    title: "Version {version} Is Available",
+    lead: "You’re using version {current}. You can also update anytime from About.",
+    notesTitle: "What’s New",
+    moreNotes: "Full Release Notes",
+    moreNotesAria: "Open the release page in the browser to read the full release notes",
+    footInstall:
+      "AgentCD downloads and verifies the new version, then restarts. If anything goes wrong, it switches back to this version.",
+    footDownload: "The download page opens in your browser.",
+    later: "Later",
+    install: "Update Now",
+    download: "Download",
+    downloading: "Downloading…",
+    restarting: "Restarting…",
+    cancelDownload: "Cancel Download",
+    cancelling: "Cancelling…",
+    cancelled: "Download cancelled. You can update anytime.",
+    current: "AgentCD {version}",
+    aboutTitle: "Software Update",
+    check: "Check for Updates",
+    checking: "Checking…",
+    upToDate: "AgentCD is up to date",
+    available: "Version {version} is available",
+    navBadge: "Update available",
+    errors: {
+      network:
+        "Can’t reach GitHub. This is a network problem, not an AgentCD problem. Make sure this computer can open github.com and, if you use a proxy, that it’s turned on.",
+      download:
+        "The new version didn’t finish downloading. This is a network problem, not an AgentCD problem. Make sure the connection is stable and, if you use a proxy, that it’s turned on, then try again.",
+      replace:
+        "AgentCD couldn’t switch to the new version; this version still works. This is a system problem, not an AgentCD problem. Make sure the folder AgentCD is in isn’t read-only and that security software or another app isn’t using the file.",
+      manifest: "The update information couldn’t be read, so the update stopped and no files were changed. Try again later.",
+      signature: "The update information didn’t pass the signature check, so the update stopped and no files were changed.",
+      verify: "The downloaded version didn’t pass verification, so the update stopped and no files were changed. Try again.",
+      busy: "Another update is already in progress. Try again in a moment.",
+      unknown:
+        "The update ran into a problem, and the cause isn’t clear yet. Choose “Report a Problem…” to send the diagnostic package to the author.",
+    },
   },
 };

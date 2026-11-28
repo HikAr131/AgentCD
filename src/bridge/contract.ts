@@ -65,9 +65,11 @@ export interface Settings {
   notifyReset: boolean;
   notifyLow: boolean;
   lowThreshold: LowThreshold;
+  /** The last version the update window opened for on its own (PLAN 4.4). Read-only. */
+  promptedVersion: string | null;
 }
 
-export type SettingsPatch = Partial<Omit<Settings, "schemaVersion" | "sources">> & {
+export type SettingsPatch = Partial<Omit<Settings, "schemaVersion" | "sources" | "promptedVersion">> & {
   sources?: Partial<Record<SourceId, boolean>>;
 };
 
@@ -80,7 +82,63 @@ export type ExternalLinkId =
   | "xiaohongshu"
   | "issues"
   | "repo"
-  | "agent-speed";
+  | "agent-speed"
+  | "releases";
+
+export type WindowTarget = "panel" | "settings" | "update";
+
+// Auto-update, PLAN 4.4.
+export type UpdateState =
+  | "idle"
+  | "checking"
+  | "upToDate"
+  | "available"
+  | "downloading"
+  | "installing"
+  | "error";
+export const UPDATE_STATES: readonly UpdateState[] = [
+  "idle",
+  "checking",
+  "upToDate",
+  "available",
+  "downloading",
+  "installing",
+  "error",
+];
+export type UpdateError =
+  | "network"
+  | "manifest"
+  | "signature"
+  | "download"
+  | "verify"
+  | "replace"
+  | "busy"
+  | "unknown";
+export const UPDATE_ERRORS: readonly UpdateError[] = [
+  "network",
+  "manifest",
+  "signature",
+  "download",
+  "verify",
+  "replace",
+  "busy",
+  "unknown",
+];
+/** install: Windows replaces itself; download: macOS opens the release page. */
+export type UpdateMode = "install" | "download";
+
+export interface UpdateStatus {
+  state: UpdateState;
+  current: string;
+  /** Kept through downloading / installing / error once an update was found. */
+  version: string | null;
+  notes: string[];
+  mode: UpdateMode;
+  /** Only after a manual check or a failed install; a failed automatic check leaves it null. */
+  error: UpdateError | null;
+  /** The last download was cancelled by the user (the state is back to available). */
+  cancelled: boolean;
+}
 
 /** What `diagnostics_save` hands back: the saved package, so the UI can name it. */
 export interface SavedDiagnostics {
@@ -100,6 +158,7 @@ export const EVENTS = {
   settings: "agentcd://settings",
   navigate: "agentcd://navigate",
   panelShown: "agentcd://panel-shown",
+  update: "agentcd://update",
 } as const;
 
 export interface NavigatePayload {

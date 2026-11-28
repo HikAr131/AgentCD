@@ -12,6 +12,10 @@ pub const LINKS: &[(&str, &str)] = &[
     ),
     ("issues", "https://github.com/HikAr131/AgentCD/issues"),
     ("repo", "https://github.com/HikAr131/AgentCD"),
+    (
+        "releases",
+        "https://github.com/HikAr131/AgentCD/releases/latest",
+    ),
     ("agent-speed", "https://github.com/zoefix/agent-speed"),
 ];
 

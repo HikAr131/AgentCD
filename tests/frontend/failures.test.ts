@@ -17,6 +17,7 @@ const settingsBase: Settings = {
   notifyReset: true,
   notifyLow: true,
   lowThreshold: 20,
+  promptedVersion: null,
 };
 
 describe("failure copy", () => {

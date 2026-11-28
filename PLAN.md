@@ -45,6 +45,9 @@
 | 外部審查 | 做完 codex 冷讀一輪 | 使用者 2026-11-27 選「只冷讀」 |
 | Gemini 找洞 | 不叫 | 使用者 2026-11-27 選「這次不用」 |
 | 關於頁內容 | 頂部一張卡：AgentCD 與版本、`HikAr131/AgentCD`（「如果覺得好用，歡迎在 GitHub 上給個 Star。」）、「提建議與反饋」（GitHub Issues）；其下日誌與診斷、作者三個平台（抖音、B站、小紅書；不用通用方案的標題「免費公開分享」與「這個軟件免費給大家使用」，只留一句「如有建議或反饋，歡迎通過以下平台或者到 GitHub Issues 告訴我。」）、免責聲明；**不放「請我喝杯咖啡」與其他產品的下載入口**；GitHub 圖示用使用者指定的 Fontisto 圖示（MIT） | 使用者 2026-11-27 定：這是要上傳 GitHub 的開源專案，要能去 GitHub 提建議、引導給 Star（參考 cc-haha 的關於頁） |
+| 首發形態 | 單個 `AgentCD.exe` 免安裝（Windows）＋ `AgentCD-macOS.zip`（GitHub Actions 編 universal .app，未經實機測試、未公證）；自動更新這版就做（見 4.4）；只連 GitHub，不加 jsDelivr | 使用者 2026-11-27 選定 |
+| exe 詳細資料 | 檔案描述「AI 编程助手额度监控」、產品名稱 `AgentCD`、著作權 `Hikari`、版本 `0.0.1` | 使用者 2026-11-27 逐欄確認 |
+| 首發審查 | codex 冷讀 ＋ 找反證一輪，不叫 Gemini | 使用者 2026-11-27 選定 |
 | 公開方式 | `HikAr131/AgentCD` 公開（MIT），從單一初始提交開始；公開前的開發歷史改名為私有 `HikAr131/AgentCD-history` 保存，不再更新 | 使用者 2026-11-27 選「乾淨重來」：舊歷史裡有已刪掉的收款海報與其他產品圖示，不能公開 |
 
 ### 偏離通用方案（都寫理由）
@@ -144,6 +147,36 @@ interface Settings {
 命令（Tauri `invoke`）：`state_get`、`refresh(source?)`、`settings_get`、`settings_patch(patch)`、`window_show(target: 'panel'|'settings', page?: 'general'|'sources'|'about')`、`panel_hide`、`panel_fit(height)`、`orb_fit(width,height)`、`orb_menu`、`external_open(id)`、`logs_open`、`diagnostics_save(note)`、`diagnostics_reveal`、`data_reset`、`app_info`、`app_quit`。
 事件：`agentcd://state`（`AppState`）、`agentcd://settings`（`Settings`）、`agentcd://navigate`（`{ page }`）、`agentcd://panel-shown`。
 外鏈白名單 id：`douyin`、`bilibili`、`xiaohongshu`、`issues`（`https://github.com/HikAr131/AgentCD/issues`）、`repo`、`agent-speed`（其他產品的 id 隨決策表拿掉）。
+
+### 4.4 自動更新（P4；使用者 2026-11-27 定「這版就做」「只連 GitHub」）
+
+照通用方案第 5 節；實作以作者另一個工具 Reforge（Tauri + Vue 單 exe，已發到 0.1.7；不在本倉庫）的 `src-tauri/src/updater/`、`tools/` 為藍本，**清單格式、簽名方式、payload 欄位名與它完全一致**（`manifest.rs`、`tools/release.mjs`）。
+
+- **兩檔**：Windows 單 exe 走 B 檔（下載 → 驗簽 → 核大小與 SHA-256 → 改名替換 → 等新版就緒 → 舊版退出；失敗自動換回）；macOS 是 .app 走 A 檔（同一份清單驗簽後只打開發布頁）。
+- **地址**：清單 `https://raw.githubusercontent.com/HikAr131/AgentCD/main/update.json`（倉庫根目錄的 `update.json`，每次發版最後才推）；發布頁 `https://github.com/HikAr131/AgentCD/releases/latest`；下載只認 `https://github.com/HikAr131/AgentCD/releases/download/…` 及其轉到 `release-assets` / `objects` / `github-releases.githubusercontent.com` 的跳轉。附件名固定：`AgentCD.exe`（Windows x64）、`AgentCD-macOS.zip`（universal .app）。不加 jsDelivr。
+- **金鑰**：`src-tauri/update-keys-public.json` 內建 `f1`（主）、`f2`（備用，私鑰由使用者離線保管）；私鑰只在 `.update-keys/`。開發版才有測試鑰 `t1`（`src-tauri/src/app/updater/test-key-public.json`）與 `--update-manifest-url <127.0.0.1 位址>`；正式版不含兩者，`tools/release.mjs` 掃產物釘住。產生金鑰：`node tools/update-keygen.mjs --production | --test`（不覆寫、不輪換）。
+- **聯網**：Windows 用 WinHTTP（`WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY`，跟隨系統代理）；macOS 用系統的 `/usr/bin/curl`（只許 https、限跳轉與大小、有逾時）。介面 CSP 照舊禁一切外部請求。
+- **何時查**：每次啟動、設定好約 8 秒後在背景查一次（失敗一律靜默）；關於頁「检查更新」手動查（失敗把原因寫在狀態列）。清單壞、驗簽不過、版本不比目前高，都絕不當成有新版本。
+- **提醒**：自動查到新版本且 `promptedVersion` 不是它 → 先記 `promptedVersion` 再打開更新視窗；同一版本不再自動彈，更高版本會再彈；手動查到照常彈。之後關於頁狀態列常顯「有新版本 v{新}」，側欄「关于」帶強調色小圓點。文案與版式照通用方案 5.1 與參考頁 `update-prompt.html`。
+- **替換（Windows）**：照通用方案 5.3 與 Reforge `transaction.rs`：下載到 `%APPDATA%\AgentCD\updates\`；`<主名>.new.exe` → 執行中的改名 `<主名>.old.exe` → 新檔改回原名；交棒前舊版收起工作列讀數、托盤與視窗，在主執行緒呼叫 `tauri_plugin_single_instance::destroy` 放掉單實例鎖，再以 `--after-update <舊 pid>` 拉起新版，等命名事件就緒訊號最多 30 秒：收到就退出；逾時就結束新版、換回舊檔、以 `--update-failed` 重新拉起舊版。新版在設定完成（托盤與讀取器都起來）後發就緒訊號，舊版退出後刪 `.old.exe`，並發通知「AgentCD 已更新到 v{新}」；`--update-failed` 啟動時發「更新没成功，已恢复旧版」。啟動自癒：自己叫 `X.new.exe` / `X.old.exe` 而 `X.exe` 不在，就改回 `X.exe`。主名取執行中的檔名，不寫死。
+
+```ts
+type UpdateState = 'idle' | 'checking' | 'upToDate' | 'available' | 'downloading' | 'installing' | 'error';
+type UpdateError = 'network' | 'manifest' | 'signature' | 'download' | 'verify' | 'replace' | 'busy' | 'unknown';
+interface UpdateStatus {
+  state: UpdateState;
+  current: string;                // 執行中的版本，'0.0.1'
+  version: string | null;         // 查到的新版本；available 之後的 downloading / installing / error 都保留
+  notes: string[];                // payload 的 notes 按行切開、去空行
+  mode: 'install' | 'download';   // Windows 自己替換；macOS 打開發布頁
+  error: UpdateError | null;      // 只在手動檢查或安裝失敗時有；自動檢查失敗為 null
+  cancelled: boolean;             // 上一次下載是使用者取消的（state 回到 available）
+}
+```
+
+命令：`update_status()`、`update_check()`（手動，async）、`update_install()`（async；Windows 成功時本行程直接退出，失敗或取消回傳狀態；macOS 打開發布頁後回傳）、`update_cancel(): boolean`、`update_fit(height)`（更新視窗依內容調高）、`window_show(target: 'update')`。事件：`agentcd://update`（`UpdateStatus`）。`Settings` 加唯讀欄位 `promptedVersion: string | null`（不接受 patch）。
+更新視窗：label `update`、`index.html?view=update`、無邊框自繪、不可縮放、置於主螢幕工作區正中、出現在工作列；關閉或 Esc 等於「稍后再说」，進行中不響應 Esc。
+錯誤文案照三類：`network` / `download` 是環境問題（給一個能做的檢查：網路或代理）、`replace` 是環境問題（檔案所在資料夾是否唯讀或被占用）、`manifest` / `signature` / `verify` 說明「已停止更新，沒有改動任何檔案」、`unknown` 給「反馈问题…」。
 
 ## 5. 介面
 

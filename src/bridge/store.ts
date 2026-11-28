@@ -2,6 +2,7 @@ import { computed, ref, shallowRef } from "vue";
 import * as host from "./commands";
 import { describeFailure, type CommandFailure } from "./host";
 import type { AppState, Settings, SettingsPatch, SourceId, SourceState } from "./contract";
+import { disconnectUpdate } from "./update";
 
 // One reactive copy of the shell's state per window. Events are subscribed before the first
 // query so nothing published in between is lost; the newer snapshot wins.
@@ -64,6 +65,7 @@ export function disconnect() {
   appState.value = null;
   settings.value = null;
   connectionFailure.value = null;
+  disconnectUpdate();
 }
 
 /**

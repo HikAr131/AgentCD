@@ -7,7 +7,7 @@ use app::{
     notify::{Notice, Notifier},
     paths, readers, settings,
     state::{lock, Shared, UiState},
-    toast, tray, windows,
+    toast, tray, updater, windows,
 };
 use std::{
     sync::{Arc, Mutex},
@@ -123,15 +123,53 @@ pub fn run() {
         env!("CARGO_PKG_VERSION"),
         std::env::consts::OS
     );
+    let loaded = settings::load(&data);
+    let first_run = loaded.first_run;
+    let current = loaded.settings;
+    // Before anything else touches the exe: repair names left by an interrupted update and pick
+    // up a handoff from the previous version.
+    #[cfg(windows)]
+    let update_startup = match updater::startup() {
+        Ok(startup) => startup,
+        Err(error) => {
+            crate::log_warn!("update startup check failed ({})", error.code());
+            // A handoff that does not check out ends quietly; the old version rolls back.
+            if !args.iter().any(|arg| arg == updater::AFTER_UPDATE) {
+                app::webview_setup::message_box(i18n::update_startup_failed(
+                    i18n::resolve(current.language),
+                    error == updater::UpdateError::Busy,
+                ));
+            }
+            std::process::exit(1);
+        }
+    };
+    // A repaired name takes effect in a fresh process, so the login item registers the right file.
+    #[cfg(windows)]
+    match update_startup.relaunch_healed() {
+        Ok(true) => {
+            crate::log_info!("update: file name repaired; restarting from it");
+            std::process::exit(0);
+        }
+        Ok(false) => {}
+        Err(error) => crate::log_warn!(
+            "update: restart after the name repair failed ({}); carrying on",
+            error.code()
+        ),
+    }
     #[cfg(windows)]
     if let Err(message) = app::webview_setup::ensure(&app::webview_setup::NativeRuntime) {
         crate::log_warn!("webview2 missing and not installed");
         app::webview_setup::message_box(&message);
         return;
     }
-    let loaded = settings::load(&data);
-    let first_run = loaded.first_run;
-    let current = loaded.settings;
+    let updates = match updater::UpdateService::new(data.clone(), env!("CARGO_PKG_VERSION")) {
+        Ok(updates) => updates,
+        Err(error) => {
+            // Only a malformed development `--update-manifest-url` gets here.
+            crate::log_warn!("update service unavailable ({})", error.code());
+            std::process::exit(2);
+        }
+    };
     let monitor = Monitor::new(|source| current.sources.enabled(source));
     let shared = Shared {
         data,
@@ -156,6 +194,7 @@ pub fn run() {
 
     let app = builder
         .manage(shared)
+        .manage(updates)
         .on_menu_event(|app, event| commands::on_menu_event(app, event.id.as_ref()))
         .setup(move |app| {
             #[cfg(target_os = "macos")]
@@ -206,6 +245,10 @@ pub fn run() {
                     i18n::first_run_notice(i18n::resolve(settings.language)),
                 );
             }
+            // Tray and readers are up: only now may the previous version step aside.
+            #[cfg(windows)]
+            updater::finish_startup(&handle, &update_startup);
+            updater::spawn_auto_check(&handle);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -225,6 +268,11 @@ pub fn run() {
             commands::data_reset,
             commands::app_info,
             commands::app_quit,
+            commands::update_status,
+            commands::update_check,
+            commands::update_install,
+            commands::update_cancel,
+            commands::update_fit,
         ])
         .build(tauri::generate_context!())
         .expect("AgentCD failed to start");

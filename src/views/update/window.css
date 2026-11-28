@@ -1,0 +1,5 @@
+/* Loaded with the first frame (src/main.ts) so the update window never flashes a transparent or
+   white page before its view arrives. */
+:root[data-view="update"] body {
+  background: var(--bg-sheet);
+}

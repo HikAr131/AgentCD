@@ -1,0 +1,57 @@
+[
+  {
+    "id": "lucide",
+    "name": "Lucide",
+    "version": "1.55.0",
+    "license": "ISC",
+    "copyright": "Copyright (c) Lucide Icons and Contributors",
+    "texts": [{ "name": "ISC", "file": "src/legal/licenses/lucide-LICENSE.txt" }]
+  },
+  {
+    "id": "resource-han-rounded",
+    "name": "Resource Han Rounded",
+    "version": "0.990",
+    "license": "OFL-1.1",
+    "copyright": "Copyright © 2018—2022 Cyano Hao. Portions © 2014-2021 Adobe",
+    "texts": [{ "name": "SIL Open Font License 1.1", "file": "src/legal/licenses/resource-han-rounded-OFL.txt" }]
+  },
+  {
+    "id": "agent-speed",
+    "name": "agent-speed",
+    "version": "spec/QUOTAS.md",
+    "license": "MIT",
+    "copyright": "Copyright (c) 2026 zoefix",
+    "texts": [{ "name": "MIT", "file": "src/legal/licenses/agent-speed-LICENSE.txt" }]
+  },
+  {
+    "id": "platform-icons",
+    "name": "Douyin · Bilibili · Xiaohongshu icons",
+    "version": "2026-10-17",
+    "license": "CC BY 4.0 / Remix Icon License / CC0 1.0",
+    "copyright": "Streamline · Remix Design · Simple Icons",
+    "texts": [
+      { "name": "NOTICE", "file": "src/legal/licenses/platform-icons-NOTICE.txt" },
+      { "name": "Streamline Logos README", "file": "src/legal/licenses/streamline-logos-README.md" },
+      { "name": "CC BY 4.0", "file": "src/legal/licenses/cc-by-4.0.txt" },
+      { "name": "Remix Icon License", "file": "src/legal/licenses/remix-icon-LICENSE.txt" },
+      { "name": "Simple Icons LICENSE", "file": "src/legal/licenses/simple-icons-LICENSE.md" },
+      { "name": "Simple Icons DISCLAIMER", "file": "src/legal/licenses/simple-icons-DISCLAIMER.md" }
+    ]
+  },
+  {
+    "id": "fontisto-github",
+    "name": "GitHub icon (Fontisto, via SVG Repo #394174)",
+    "version": "2026-11-27",
+    "license": "MIT",
+    "copyright": "Copyright (c) 2017 Fontisto (@kenangundogan)",
+    "texts": [{ "name": "MIT", "file": "src/legal/licenses/fontisto-LICENSE.txt" }]
+  },
+  {
+    "id": "webview2-bootstrapper",
+    "name": "Microsoft Edge WebView2 Evergreen Bootstrapper",
+    "version": "1.3.307.15",
+    "license": "Microsoft redistributable",
+    "copyright": "Copyright (C) Microsoft Corporation",
+    "texts": [{ "name": "NOTICE", "file": "LICENSES/WebView2-Bootstrapper-1.3.307.15-NOTICE.txt" }]
+  }
+]
