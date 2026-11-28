@@ -138,7 +138,9 @@ export const LICENSE_EXCEPTIONS = {
 // AgentCD.exe. Its SDK version (1.0.3800.47) is the FileVersion of the WebView2Loader.dll
 // shipped next to it. The SDK's LICENSE.txt and NOTICE.txt exist only in the NuGet package;
 // the copies here are from SDK 1.0.3650.58 (verified against that package for HikariTimer).
-// Comparing them with the 1.0.3800.47 package is still open.
+// 2026-11-28: the LICENSE text matches the one nuget.org shows for 1.0.3800.47 word for word
+// (whitespace-normalised, 1,474 characters). NOTICE.txt is not shown there; comparing it needs
+// the 1.0.3800.47 package itself.
 export const WEBVIEW2_SDK = {
   crate: "webview2-com-sys@0.39.1",
   library: "x64/WebView2LoaderStatic.lib",

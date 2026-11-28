@@ -100,6 +100,8 @@ function main() {
   if (typeof testKey !== "string" || Buffer.from(testKey, "base64").length !== 32) throw new Error("test-key-public.json has no t1 key.");
 
   console.log(`AgentCD ${version}: ${notes.split("\n").length} note(s), signing with ${kid}.`);
+  // The third-party notices shipped in the app must match the dependencies being built.
+  execSync("node scripts/build-notices.mjs --check", { cwd: root, stdio: "inherit" });
   if (!values["no-build"]) execSync("npm run tauri -- build -- --locked", { cwd: root, stdio: "inherit" });
   const exe = join(process.env.CARGO_TARGET_DIR ? resolve(process.env.CARGO_TARGET_DIR) : join(root, "target"), "release", EXE_NAME);
   if (!existsSync(exe) || statSync(exe).size > PACKAGE_LIMIT) throw new Error(`Missing or oversized ${exe}.`);

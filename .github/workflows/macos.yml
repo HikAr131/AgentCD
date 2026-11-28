@@ -49,6 +49,7 @@ jobs:
 
       - run: npm ci
       - run: npm test
+      - run: node scripts/build-notices.mjs --check
       - run: cargo test -p agentcd-core --locked
 
       - name: Build universal app

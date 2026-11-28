@@ -22,7 +22,7 @@ Get the files from [Releases](https://github.com/HikAr131/AgentCD/releases/lates
 
 ## How it reads your quotas
 
-Only what these apps already leave on your computer, or their own official command. AgentCD never reads passwords, tokens or cookies, never calls a vendor's usage API itself and sends none of what it reads anywhere. Its only network traffic is the update check against GitHub (below), plus Microsoft's WebView2 installer if the runtime is missing.
+Only what these apps already leave on your computer, or their own official command. AgentCD never reads account credentials (passwords, login or refresh tokens, API keys, cookies), never calls a vendor's usage API itself and sends none of what it reads anywhere. One local exception: while the Antigravity app runs, AgentCD asks its local server on `127.0.0.1` for the quota summary and the plan name, using the per-session CSRF token that server writes for local clients; the token is not an account credential, is kept in memory for that request only, and never leaves your computer. Its only network traffic is the update check against GitHub (below), plus Microsoft's WebView2 installer if the runtime is missing.
 
 | Agent | Source |
 | --- | --- |
@@ -77,7 +77,7 @@ Releases are made with the steps in [`docs/releasing.md`](docs/releasing.md).
 - 未经 Apple 公证。第一次打开时按住 Control 点按应用并选“打开”（macOS 15 及以上：先尝试打开一次，再到“系统设置”→“隐私与安全性”点“仍要打开”），或运行 `xattr -dr com.apple.quarantine /Applications/AgentCD.app`。
 - macOS 版由 GitHub Actions 编译，尚未在真机上测试过，遇到问题请到 [Issues](https://github.com/HikAr131/AgentCD/issues) 反馈。
 
-**隐私**：AgentCD 只读取 Codex、Claude、Antigravity 留在本机的记录，或运行它们自己的官方命令；不读取密码、令牌或 Cookie，不调用厂商的用量接口，读到的内容不会发送到任何地方。联网只有两种：向 GitHub 检查更新（更新清单带签名，Windows 版在核对签名、大小与 SHA-256 后替换自身，新版没能启动会自动换回旧版；macOS 版只打开下载页），以及缺少 WebView2 时微软安装程序的下载。
+**隐私**：AgentCD 只读取 Codex、Claude、Antigravity 留在本机的记录，或运行它们自己的官方命令；不读取账号凭证（密码、登录或刷新令牌、API Key、Cookie），不调用厂商的用量接口，读到的内容不会发送到任何地方。唯一的本机例外：Antigravity 开着时，AgentCD 会用它写给本机程序的会话 CSRF 令牌，向它在 `127.0.0.1` 的本机服务询问额度和套餐名称；这个令牌不是账号凭证，只在那一次请求里放在内存中，不会离开你的电脑。联网只有两种：向 GitHub 检查更新（更新清单带签名，Windows 版在核对签名、大小与 SHA-256 后替换自身，新版没能启动会自动换回旧版；macOS 版只打开下载页），以及缺少 WebView2 时微软安装程序的下载。
 
 ## License
 

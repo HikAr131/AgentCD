@@ -43,7 +43,7 @@ npm run test:update
 npm run release -- --notes-file artifacts/notes-0.0.2.txt
 ```
 
-依序：核對版本 → `tauri build --locked` → 讀 exe 詳細資料（檔案描述「AI 编程助手额度监控」、產品名稱 `AgentCD`、著作權 `Hikari`、檔案與產品版本），任何一欄不對就停 → 確認 exe 裡沒有開發用的 `t1` 公鑰與 `--update-manifest-url`（UTF-8、UTF-16 與原始位元組都掃）→ 算大小與 SHA-256、用 `f1` 簽清單 → 用 Node 驗一次，再用 App 自己的驗證程式（Rust 測試 `locally_prepared_production_manifest_uses_client_verifier`）驗一次。
+依序：核對版本 → 核對第三方許可清單沒過期（`node scripts/build-notices.mjs --check`；依賴改過就先 `npm run notices` 重產並提交）→ `tauri build --locked` → 讀 exe 詳細資料（檔案描述「AI 编程助手额度监控」、產品名稱 `AgentCD`、著作權 `Hikari`、檔案與產品版本），任何一欄不對就停 → 確認 exe 裡沒有開發用的 `t1` 公鑰與 `--update-manifest-url`（UTF-8、UTF-16 與原始位元組都掃）→ 算大小與 SHA-256、用 `f1` 簽清單 → 用 Node 驗一次，再用 App 自己的驗證程式（Rust 測試 `locally_prepared_production_manifest_uses_client_verifier`）驗一次。
 
 產物在 `artifacts/release/<版本>/`：`AgentCD.exe`、`update.json`、`SHA256SUMS.txt`。結束碼 2 表示 Rust 驗證被跳過（測試不存在），不要發布。其他選項：`--kid f2`、`--key-dir <資料夾>`、`--no-build`（用 `target/release/AgentCD.exe` 重新簽，不重新建置）。
 

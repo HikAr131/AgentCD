@@ -137,6 +137,31 @@ pub(crate) fn user_tier(body: &[u8]) -> Option<String> {
     crate::plan::antigravity_plan_name(&status.user_tier?.name?)
 }
 
+/// The quota part of a user-status answer (`userStatus.cascadeModelConfigData`, also under
+/// `response`), rebuilt as `{"userStatus": {"cascadeModelConfigData": …}}` for
+/// [`user_status_windows`]. The name, e-mail and picture beside it are skipped unread.
+fn status_quota(body: &[u8]) -> ReadResult<Value> {
+    #[derive(Deserialize)]
+    struct Status {
+        #[serde(rename = "cascadeModelConfigData")]
+        quota: Option<Value>,
+    }
+    #[derive(Deserialize)]
+    struct Root {
+        #[serde(rename = "userStatus")]
+        user_status: Option<Status>,
+        response: Option<Box<Root>>,
+    }
+    let root: Root =
+        serde_json::from_slice(body).map_err(|_| ReadError::format("server answer is not JSON"))?;
+    let quota = root
+        .user_status
+        .or_else(|| root.response.and_then(|inner| inner.user_status))
+        .and_then(|status| status.quota)
+        .unwrap_or(Value::Null);
+    Ok(serde_json::json!({ "userStatus": { "cascadeModelConfigData": quota } }))
+}
+
 /// Asks one server. An answer without windows is still an answer.
 pub(crate) fn query(port: u16, token: &str, timeout: Duration) -> ReadResult<Snapshot> {
     let headers = [
@@ -181,7 +206,7 @@ pub(crate) fn query(port: u16, token: &str, timeout: Duration) -> ReadResult<Sna
             Ok(snapshot(
                 observed(status.date_ms),
                 user_tier(&status.body),
-                user_status_windows(&root(&status.body)?),
+                user_status_windows(&status_quota(&status.body)?),
             ))
         }
         401 | 403 => Err(ReadError::format("server refused the request")),
@@ -380,7 +405,7 @@ mod tests {
 
     #[test]
     fn not_found_falls_back_to_user_status() {
-        let status = r#"{"userStatus": {"userTier": {"name": "Google AI Pro"}, "cascadeModelConfigData": {"clientModelConfigs": [
+        let status = r#"{"userStatus": {"name": "Someone", "email": "x@example.com", "userTier": {"name": "Google AI Pro"}, "cascadeModelConfigData": {"clientModelConfigs": [
             {"label": "Gemini 4 Neon", "quotaInfo": {"remainingFraction": 0.4, "resetTime": "2026-12-03T07:04:45Z"}}]}}}"#;
         let (port, rx) = fake_server(vec![
             ("404 Not Found", "{}".to_owned()),
