@@ -223,7 +223,7 @@ pub async fn window_show(app: AppHandle, target: String, page: Option<String>) -
             }
         }
         "update" => {
-            if !windows::show_update(&app) {
+            if !windows::show_update(&app, true) {
                 return Err(code("windowFailed"));
             }
         }

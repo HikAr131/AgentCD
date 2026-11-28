@@ -144,7 +144,9 @@ pub fn load(data: &Path) -> Loaded {
             };
         }
     };
-    let parsed = serde_json::from_slice::<Value>(&bytes)
+    // Editors such as Notepad and PowerShell 5 may save it with a UTF-8 BOM.
+    let text = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
+    let parsed = serde_json::from_slice::<Value>(text)
         .ok()
         .filter(|value| {
             value
@@ -266,6 +268,23 @@ mod tests {
         assert!(loaded.settings.orb_visible);
         save(dir.path(), &loaded.settings).unwrap();
         assert_eq!(load(dir.path()).settings, loaded.settings);
+    }
+
+    #[test]
+    fn a_file_saved_with_a_bom_still_loads() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            path(dir.path()),
+            b"\xEF\xBB\xBF{\"schemaVersion\":1,\"appearance\":\"dark\"}",
+        )
+        .unwrap();
+        let loaded = load(dir.path());
+        assert_eq!(loaded.settings.appearance, Appearance::Dark);
+        assert!(fs::read_dir(dir.path()).unwrap().all(|entry| !entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .contains("broken")));
     }
 
     #[test]

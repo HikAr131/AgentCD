@@ -430,7 +430,10 @@ fn center_update(app: &AppHandle, window: &WebviewWindow) {
 }
 
 /// Opens (or brings forward) the update window. `false` when it could not be created.
-pub fn show_update(app: &AppHandle) -> bool {
+/// `focus` only when the user asked for it: a focus request from the background is refused by
+/// Windows (the taskbar button flashes instead), and the WebView2 page then swallows the first
+/// click on the window, so the automatic prompt shows without asking for focus.
+pub fn show_update(app: &AppHandle, focus: bool) -> bool {
     let window = match app.get_webview_window(UPDATE) {
         Some(window) => window,
         None => {
@@ -441,7 +444,7 @@ pub fn show_update(app: &AppHandle) -> bool {
                 .decorations(false)
                 .shadow(true)
                 .skip_taskbar(false)
-                .focused(true)
+                .focused(focus)
                 .build()
             else {
                 crate::log_warn!("update window could not be created");
@@ -468,7 +471,9 @@ pub fn show_update(app: &AppHandle) -> bool {
     hide_panel(app);
     let _ = window.unminimize();
     let _ = window.show();
-    let _ = window.set_focus();
+    if focus {
+        let _ = window.set_focus();
+    }
     true
 }
 

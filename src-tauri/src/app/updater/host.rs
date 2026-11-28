@@ -37,13 +37,14 @@ pub fn may_close_window(state: UpdateState) -> bool {
 }
 
 /// Records the version first, so a window that fails to open is not retried on every launch.
-fn present(app: &AppHandle, status: &UpdateStatus) {
+/// `focus` is true only for a check the user started (see `windows::show_update`).
+fn present(app: &AppHandle, status: &UpdateStatus, focus: bool) {
     if let Some(version) = &status.version {
         if crate::commands::record_prompted_version(app, version).is_err() {
             crate::log_warn!("update: prompted version not saved");
         }
     }
-    windows::show_update(app);
+    windows::show_update(app, focus);
 }
 
 /// One silent check per launch, a few seconds after startup.
@@ -59,7 +60,7 @@ pub fn spawn_auto_check(app: &AppHandle) {
             };
             let prompted = handle.state::<Shared>().settings().prompted_version;
             if should_prompt(&status, prompted.as_deref()) {
-                present(&handle, &status);
+                present(&handle, &status, false);
             }
         });
     if spawned.is_err() {
@@ -73,7 +74,7 @@ pub fn check_manual(app: &AppHandle) -> Result<UpdateStatus, UpdateError> {
         .state::<UpdateService>()
         .check(true, |status| emit(app, &status))?;
     if status.state == UpdateState::Available {
-        present(app, &status);
+        present(app, &status, true);
     }
     Ok(status)
 }
