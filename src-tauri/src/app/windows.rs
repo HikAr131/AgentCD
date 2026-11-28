@@ -448,6 +448,20 @@ pub fn show_update(app: &AppHandle) -> bool {
                 return false;
             };
             center_update(app, &window);
+            // Closing from the taskbar mid-download would hide the only cancel button.
+            let handle = app.clone();
+            window.on_window_event(move |event| {
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    let busy = handle
+                        .try_state::<crate::app::updater::UpdateService>()
+                        .is_some_and(|service| {
+                            !crate::app::updater::may_close_window(service.snapshot().state)
+                        });
+                    if busy {
+                        api.prevent_close();
+                    }
+                }
+            });
             window
         }
     };

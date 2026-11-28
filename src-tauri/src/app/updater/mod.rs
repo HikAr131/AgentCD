@@ -15,7 +15,9 @@ mod transaction;
 
 #[cfg(windows)]
 pub use host::finish_startup;
-pub use host::{cancel, check_manual, emit, install, should_prompt, spawn_auto_check, EVENT};
+pub use host::{
+    cancel, check_manual, emit, install, may_close_window, should_prompt, spawn_auto_check, EVENT,
+};
 pub use manifest::{Manifest, Version, RELEASE_PAGE};
 use serde::Serialize;
 pub use service::UpdateService;

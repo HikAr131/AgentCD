@@ -181,7 +181,9 @@ impl UpdateService {
             return Err(UpdateError::Busy);
         }
         match (&state.manifest, &state.status.version, state.status.state) {
-            (Some(_), Some(version), UpdateState::Available | UpdateState::Error) => {
+            (Some(manifest), Some(version), UpdateState::Available | UpdateState::Error)
+                if Version::parse(&manifest.version).is_ok_and(|held| held > self.current) =>
+            {
                 Ok(version.clone())
             }
             _ => Err(UpdateError::Manifest),

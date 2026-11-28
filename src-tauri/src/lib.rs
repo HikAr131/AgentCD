@@ -245,6 +245,8 @@ pub fn run() {
                     i18n::first_run_notice(i18n::resolve(settings.language)),
                 );
             }
+            #[cfg(windows)]
+            commands::repair_login_item(&handle);
             // Tray and readers are up: only now may the previous version step aside.
             #[cfg(windows)]
             updater::finish_startup(&handle, &update_startup);

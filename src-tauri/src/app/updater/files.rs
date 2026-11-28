@@ -16,12 +16,13 @@ use windows::Win32::{
     Foundation::HANDLE,
     Storage::FileSystem::{
         GetFileInformationByHandle, MoveFileExW, BY_HANDLE_FILE_INFORMATION,
-        MOVEFILE_DELAY_UNTIL_REBOOT, MOVEFILE_WRITE_THROUGH,
+        MOVEFILE_DELAY_UNTIL_REBOOT, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
     },
 };
 
 const REPARSE_POINT: u32 = 0x400;
 const OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+const FILE_SHARE_READ: u32 = 1;
 
 pub fn failure() -> UpdateError {
     UpdateError::Replace
@@ -95,11 +96,31 @@ pub fn verify(path: &Path, size: u64, hash: &str) -> Result<(), UpdateError> {
     safe_entry(path, false)?;
     let mut file = OpenOptions::new()
         .read(true)
-        .share_mode(1)
+        .share_mode(FILE_SHARE_READ)
         .custom_flags(OPEN_REPARSE_POINT)
         .open(path)
         .map_err(|_| failure())?;
     single_link(&file)?;
+    check_contents(&mut file, size, hash)
+}
+
+/// Opens `path` so that nobody can write, rename or delete it while the returned handle lives,
+/// then checks its size and SHA-256 through that same handle. Whatever starts from `path` while
+/// the handle is held runs exactly these bytes.
+pub fn pin_verified(path: &Path, size: u64, hash: &str) -> Result<File, UpdateError> {
+    ancestors(path.parent().ok_or_else(failure)?)?;
+    let mut file = OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .custom_flags(OPEN_REPARSE_POINT)
+        .open(path)
+        .map_err(|_| failure())?;
+    single_link(&file)?;
+    check_contents(&mut file, size, hash)?;
+    Ok(file)
+}
+
+fn check_contents(file: &mut File, size: u64, hash: &str) -> Result<(), UpdateError> {
     if file.metadata().map_err(|_| failure())?.len() != size {
         return Err(UpdateError::Verify);
     }
@@ -128,7 +149,7 @@ pub fn copy_verified(from: &Path, to: &Path, size: u64, hash: &str) -> Result<()
     verify(from, size, hash)?;
     let source = OpenOptions::new()
         .read(true)
-        .share_mode(1)
+        .share_mode(FILE_SHARE_READ)
         .custom_flags(OPEN_REPARSE_POINT)
         .open(from)
         .map_err(|_| failure())?;
@@ -197,6 +218,38 @@ pub fn rename(from: &Path, to: &Path) -> Result<(), UpdateError> {
     })
 }
 
+/// Moves `from` onto `to` in one step, replacing `to` if it exists, so there is never a moment
+/// without a file at `to`. When the move fails both files stay where they were.
+pub fn replace(from: &Path, to: &Path) -> Result<(), UpdateError> {
+    ancestors(from.parent().ok_or_else(failure)?)?;
+    ancestors(to.parent().ok_or_else(failure)?)?;
+    safe_entry(from, false)?;
+    match fs::symlink_metadata(to) {
+        Ok(metadata)
+            if metadata.is_dir()
+                || metadata.file_type().is_symlink()
+                || metadata.file_attributes() & REPARSE_POINT != 0 =>
+        {
+            return Err(failure())
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => return Err(failure()),
+    }
+    let source: Vec<u16> = from.as_os_str().encode_wide().chain(Some(0)).collect();
+    let destination: Vec<u16> = to.as_os_str().encode_wide().chain(Some(0)).collect();
+    retry(|| {
+        unsafe {
+            MoveFileExW(
+                windows::core::PCWSTR(source.as_ptr()),
+                windows::core::PCWSTR(destination.as_ptr()),
+                MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+            )
+        }
+        .map_err(|_| std::io::Error::last_os_error())
+    })
+}
+
 /// Retries sharing violations and access denials for about two seconds.
 fn retry(mut operation: impl FnMut() -> std::io::Result<()>) -> Result<(), UpdateError> {
     for delay in [0, 40, 100, 250, 500, 1000] {
@@ -247,5 +300,61 @@ mod tests {
         copy_verified(&source, &destination, 7, &hash).unwrap();
         assert!(copy_verified(&source, &destination, 7, &hash).is_err());
         assert_eq!(fs::read(&destination).unwrap(), b"package");
+    }
+
+    #[test]
+    fn a_pinned_file_is_checked_through_its_handle_and_cannot_change() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("AgentCD.exe");
+        fs::write(&path, b"verified").unwrap();
+        let hash = format!("{:x}", Sha256::digest(b"verified"));
+        let pinned = pin_verified(&path, 8, &hash).unwrap();
+        assert!(
+            fs::write(&path, b"swapped!").is_err(),
+            "no writer while pinned"
+        );
+        assert!(fs::remove_file(&path).is_err(), "no delete while pinned");
+        assert!(
+            fs::rename(&path, dir.path().join("moved.exe")).is_err(),
+            "no rename while pinned"
+        );
+        assert!(fs::read(&path).is_ok(), "readers are still welcome");
+        drop(pinned);
+        fs::write(&path, b"swapped!").unwrap();
+        assert_eq!(
+            pin_verified(&path, 8, &hash).unwrap_err(),
+            UpdateError::Verify
+        );
+        assert_eq!(
+            pin_verified(&path, 9, &hash).unwrap_err(),
+            UpdateError::Verify
+        );
+    }
+
+    #[test]
+    fn replace_moves_over_the_target_in_one_step() {
+        let dir = tempfile::tempdir().unwrap();
+        let from = dir.path().join("AgentCD.old.exe");
+        let to = dir.path().join("AgentCD.exe");
+        fs::write(&from, b"old").unwrap();
+        fs::write(&to, b"new").unwrap();
+        replace(&from, &to).unwrap();
+        assert_eq!(fs::read(&to).unwrap(), b"old");
+        assert!(!from.exists());
+        // A target held open without delete sharing cannot be replaced: both files stay.
+        fs::write(&from, b"older").unwrap();
+        let held = OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ)
+            .open(&to)
+            .unwrap();
+        assert_eq!(replace(&from, &to).unwrap_err(), UpdateError::Replace);
+        drop(held);
+        assert_eq!(fs::read(&to).unwrap(), b"old");
+        assert_eq!(fs::read(&from).unwrap(), b"older");
+        let folder = dir.path().join("folder");
+        fs::create_dir(&folder).unwrap();
+        assert!(replace(&from, &folder).is_err());
+        assert!(from.exists());
     }
 }

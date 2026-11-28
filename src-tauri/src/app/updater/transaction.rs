@@ -164,12 +164,17 @@ impl Paths {
 
 pub trait FileOps {
     fn rename(&mut self, from: &Path, to: &Path) -> Result<(), UpdateError>;
+    /// `rename` onto an existing target in one step.
+    fn replace(&mut self, from: &Path, to: &Path) -> Result<(), UpdateError>;
     fn remove(&mut self, path: &Path) -> Result<(), UpdateError>;
 }
 struct RealFiles;
 impl FileOps for RealFiles {
     fn rename(&mut self, from: &Path, to: &Path) -> Result<(), UpdateError> {
         files::rename(from, to)
+    }
+    fn replace(&mut self, from: &Path, to: &Path) -> Result<(), UpdateError> {
+        files::replace(from, to)
     }
     fn remove(&mut self, path: &Path) -> Result<(), UpdateError> {
         files::remove(path)
@@ -186,16 +191,20 @@ pub fn swap(paths: &Paths, fs: &mut impl FileOps) -> Result<(), UpdateError> {
     Ok(())
 }
 
+/// Puts the old version back with one replacing move. If even that fails, the new exe stays
+/// launchable under the original name and `<stem>.old.exe` stays for the startup repair: there
+/// is never a moment without a runnable `<stem>.exe`.
 pub fn rollback(paths: &Paths, fs: &mut impl FileOps) -> Result<(), UpdateError> {
     files::safe_entry(&paths.old, false)?;
-    fs.remove(&paths.original)?;
-    fs.rename(&paths.old, &paths.original)
+    fs.replace(&paths.old, &paths.original)
 }
 
 /// The swapped files; dropping it without a finished handoff puts the old version back.
 pub struct PreparedUpdate {
     paths: Paths,
     download: PathBuf,
+    size: u64,
+    sha256: String,
     finished: bool,
 }
 
@@ -232,12 +241,19 @@ impl PreparedUpdate {
         Ok(Self {
             paths,
             download,
+            size: manifest.package.size,
+            sha256: manifest.package.sha256.clone(),
             finished: false,
         })
     }
 
     /// `teardown` runs once the ready event exists and before the new version starts; it must
     /// release everything the new process needs (the single-instance lock above all).
+    ///
+    /// The file that is started is checked against the manifest again through a handle that
+    /// denies writing, renaming and deleting it, held from before `teardown` until the process
+    /// has been created: bytes swapped in after the first check never run. A mismatch is a
+    /// `verify` error before `teardown`, and dropping `self` puts the old version back.
     pub fn handoff(
         mut self,
         teardown: impl FnOnce() -> Result<(), UpdateError>,
@@ -251,11 +267,14 @@ impl PreparedUpdate {
             // Someone else made this event: it could be signalled without the new version.
             return Err(UpdateError::Replace);
         }
+        let pinned = files::pin_verified(&self.paths.original, self.size, &self.sha256)?;
         teardown()?;
         let result = spawn(
             &self.paths.original,
             &[AFTER_UPDATE.into(), pid.to_string()],
         );
+        // The process exists now (or never will); rollback needs to replace the file.
+        drop(pinned);
         let ready = match result {
             Ok(mut child) => {
                 let ready = wait_ready(&event, &mut child, READY_TIMEOUT_MS);
@@ -781,21 +800,123 @@ pub(crate) mod tests {
         assert!(!original.with_file_name("AgentCD.old.exe").exists());
     }
 
+    /// Fails the `fail_at`-th rename or replace.
     struct FaultFiles {
         fail_at: usize,
         calls: usize,
     }
+    impl FaultFiles {
+        fn fails_now(&mut self) -> bool {
+            self.calls += 1;
+            self.calls == self.fail_at
+        }
+    }
     impl FileOps for FaultFiles {
         fn rename(&mut self, from: &Path, to: &Path) -> Result<(), UpdateError> {
-            self.calls += 1;
-            if self.calls == self.fail_at {
+            if self.fails_now() {
                 return Err(UpdateError::Replace);
             }
             files::rename(from, to)
         }
+        fn replace(&mut self, from: &Path, to: &Path) -> Result<(), UpdateError> {
+            if self.fails_now() {
+                return Err(UpdateError::Replace);
+            }
+            files::replace(from, to)
+        }
         fn remove(&mut self, path: &Path) -> Result<(), UpdateError> {
             files::remove(path)
         }
+    }
+
+    #[test]
+    fn a_failed_rollback_still_leaves_a_launchable_exe() {
+        let (_dir, paths) = fixture();
+        swap(&paths, &mut RealFiles).unwrap();
+        assert!(rollback(
+            &paths,
+            &mut FaultFiles {
+                fail_at: 1,
+                calls: 0
+            }
+        )
+        .is_err());
+        assert_eq!(fs::read(&paths.original).unwrap(), b"new");
+        assert_eq!(fs::read(&paths.old).unwrap(), b"old");
+        // The kept old file is what the startup repair restores from.
+        assert_eq!(
+            self_heal_with_claim(&paths.old, &mut RealFiles, || Ok(())).unwrap(),
+            paths.original
+        );
+        assert_eq!(fs::read(&paths.original).unwrap(), b"old");
+    }
+
+    #[test]
+    fn rollback_never_removes_the_original_before_the_old_file_is_in_place() {
+        struct Recording(Vec<&'static str>);
+        impl FileOps for Recording {
+            fn rename(&mut self, from: &Path, to: &Path) -> Result<(), UpdateError> {
+                self.0.push("rename");
+                files::rename(from, to)
+            }
+            fn replace(&mut self, from: &Path, to: &Path) -> Result<(), UpdateError> {
+                self.0.push("replace");
+                files::replace(from, to)
+            }
+            fn remove(&mut self, path: &Path) -> Result<(), UpdateError> {
+                self.0.push("remove");
+                files::remove(path)
+            }
+        }
+        let (_dir, paths) = fixture();
+        swap(&paths, &mut RealFiles).unwrap();
+        let mut recording = Recording(Vec::new());
+        rollback(&paths, &mut recording).unwrap();
+        assert_eq!(recording.0, ["replace"]);
+        assert_eq!(fs::read(&paths.original).unwrap(), b"old");
+        assert!(!paths.old.exists());
+    }
+
+    #[test]
+    fn bytes_swapped_after_verification_are_never_started() {
+        let _turn = handoff_turn();
+        let (_dir, original, download, manifest) = prepare_fixture();
+        let prepared = PreparedUpdate::prepare(original.clone(), download, &manifest).unwrap();
+        // Same size, other bytes: what a process racing the update could drop in.
+        fs::write(&original, b"bad").unwrap();
+        let mut torn_down = false;
+        assert_eq!(
+            prepared
+                .handoff(|| {
+                    torn_down = true;
+                    Ok(())
+                })
+                .err(),
+            Some(UpdateError::Verify)
+        );
+        assert!(!torn_down, "refused before anything was torn down");
+        assert_eq!(fs::read(&original).unwrap(), b"old");
+        assert!(!original.with_file_name("AgentCD.old.exe").exists());
+    }
+
+    #[test]
+    fn the_started_file_is_pinned_from_before_teardown() {
+        let _turn = handoff_turn();
+        let (_dir, original, download, manifest) = prepare_fixture();
+        let prepared = PreparedUpdate::prepare(original.clone(), download, &manifest).unwrap();
+        let mut swap_refused = false;
+        let target = original.clone();
+        let outcome = prepared.handoff(|| {
+            swap_refused = fs::write(&target, b"bad").is_err();
+            // Stop here: the fixture file is not a program.
+            Err(UpdateError::Unknown)
+        });
+        assert_eq!(outcome.err(), Some(UpdateError::Unknown));
+        assert!(
+            swap_refused,
+            "the verified file could be rewritten during teardown"
+        );
+        assert_eq!(fs::read(&original).unwrap(), b"old");
     }
 
     fn fixture() -> (tempfile::TempDir, Paths) {

@@ -12,7 +12,8 @@ pub fn emit(app: &AppHandle, status: &UpdateStatus) {
     let _ = app.emit(EVENT, status);
 }
 
-/// The automatic check opens the update window once per new version.
+/// The automatic check opens the update window once per new version: only for a version higher
+/// than the one it last opened for (a pulled release never brings a lower one back).
 pub fn should_prompt(status: &UpdateStatus, prompted: Option<&str>) -> bool {
     if status.state != UpdateState::Available {
         return false;
@@ -24,7 +25,15 @@ pub fn should_prompt(status: &UpdateStatus, prompted: Option<&str>) -> bool {
     else {
         return false;
     };
-    prompted.and_then(|version| Version::parse(version).ok()) != Some(candidate)
+    prompted
+        .and_then(|version| Version::parse(version).ok())
+        .is_none_or(|previous| candidate > previous)
+}
+
+/// The update window stays open while a download or install runs: it holds the only cancel
+/// button. The handoff destroys it without asking.
+pub fn may_close_window(state: UpdateState) -> bool {
+    !matches!(state, UpdateState::Downloading | UpdateState::Installing)
 }
 
 /// Records the version first, so a window that fails to open is not retried on every launch.
@@ -199,11 +208,14 @@ fn wait_for_browsers(browsers: &[super::transaction::Watched]) {
     }
 }
 
-/// macOS: the verified update is installed by hand from the release page.
+/// macOS: the verified update is installed by hand from the release page. Same precondition as
+/// on Windows: a verified manifest newer than this version is held.
 #[cfg(not(windows))]
 pub fn install(app: &AppHandle) -> Result<UpdateStatus, UpdateError> {
+    let service = app.state::<UpdateService>();
+    service.installable_version()?;
     crate::app::external::open("releases").map_err(|_| UpdateError::Unknown)?;
-    Ok(app.state::<UpdateService>().snapshot())
+    Ok(service.snapshot())
 }
 
 /// End of setup: answers the old version's handoff (or tidies leftovers) and tells the user how
@@ -251,6 +263,13 @@ mod tests {
         assert!(!should_prompt(&available, Some("0.0.3")));
         assert!(!should_prompt(&available, Some("v0.0.3")));
         assert!(should_prompt(&available, Some("garbage")));
+        // 0.0.4 was offered, then pulled: 0.0.3 must not prompt again.
+        assert!(!should_prompt(&available, Some("0.0.4")));
+        assert!(!should_prompt(&available, Some("0.1")));
+        assert!(should_prompt(
+            &status(UpdateState::Available, Some("0.0.10")),
+            Some("0.0.9")
+        ));
         for state in [
             UpdateState::Idle,
             UpdateState::Checking,
@@ -265,5 +284,20 @@ mod tests {
             );
         }
         assert!(!should_prompt(&status(UpdateState::Available, None), None));
+    }
+
+    #[test]
+    fn the_update_window_closes_except_while_downloading_or_installing() {
+        for state in [
+            UpdateState::Idle,
+            UpdateState::Checking,
+            UpdateState::UpToDate,
+            UpdateState::Available,
+            UpdateState::Error,
+        ] {
+            assert!(may_close_window(state), "{state:?}");
+        }
+        assert!(!may_close_window(UpdateState::Downloading));
+        assert!(!may_close_window(UpdateState::Installing));
     }
 }

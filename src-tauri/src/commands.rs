@@ -94,6 +94,79 @@ pub fn apply_settings_patch(app: &AppHandle, patch: &Map<String, Value>) -> Repl
     Ok(next)
 }
 
+/// What tauri-plugin-autostart (auto-launch 0.5) writes after the exe path, unquoted:
+/// `<exe> --autostart`.
+#[cfg_attr(not(windows), allow(dead_code))]
+const LOGIN_ARGS: &str = "--autostart";
+
+/// The exe path in a login item value; `None` for a value in any other shape.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn login_item_exe(value: &str) -> Option<&str> {
+    let path = value.trim().strip_suffix(LOGIN_ARGS)?.trim_end();
+    let path = path
+        .strip_prefix('"')
+        .and_then(|inner| inner.strip_suffix('"'))
+        .unwrap_or(path);
+    (!path.is_empty() && !path.contains('"')).then_some(path)
+}
+
+/// The login item value for `exe`, in the plugin's own format.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn login_item_value(exe: &str) -> String {
+    format!("{exe} {LOGIN_ARGS}")
+}
+
+/// Windows paths: case-insensitive, either slash, with or without the `\\?\` prefix.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn same_exe(left: &str, right: &str) -> bool {
+    let normal = |path: &str| {
+        path.trim_start_matches(r"\\?\")
+            .replace('/', "\\")
+            .to_lowercase()
+    };
+    normal(left) == normal(right)
+}
+
+/// A login item keeps the path it was registered with. When the exe has moved since (a portable
+/// copy run from elsewhere), the existing item is pointed at this exe. Only the `Run` value is
+/// rewritten: Task Manager's on/off choice (`StartupApproved`) stays as the user left it, and a
+/// missing value is never created. Development builds leave the item alone.
+#[cfg(windows)]
+pub fn repair_login_item(app: &AppHandle) {
+    use winreg::{
+        enums::{HKEY_CURRENT_USER, KEY_READ, KEY_SET_VALUE},
+        RegKey,
+    };
+    if cfg!(debug_assertions) || !app.state::<Shared>().settings().launch_at_login {
+        return;
+    }
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    // The same spelling the plugin registers: `current_exe().display()`.
+    let exe = exe.display().to_string();
+    let name = app.package_info().name.clone();
+    let Ok(run) = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(
+        "Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+        KEY_READ | KEY_SET_VALUE,
+    ) else {
+        return;
+    };
+    let Ok(value) = run.get_value::<String, _>(&name) else {
+        return;
+    };
+    match login_item_exe(&value) {
+        Some(registered) if !same_exe(registered, &exe) => {
+            if run.set_value(&name, &login_item_value(&exe)).is_ok() {
+                crate::log_info!("login item moved to the running exe");
+            } else {
+                crate::log_warn!("login item could not be moved to the running exe");
+            }
+        }
+        _ => {}
+    }
+}
+
 /// Stores the version the update window opened for (not patchable from the UI).
 pub fn record_prompted_version(app: &AppHandle, version: &str) -> Reply<()> {
     let _guard = lock(&PATCHING);
@@ -379,4 +452,50 @@ pub fn quit(app: &AppHandle) {
 #[tauri::command]
 pub fn app_quit(app: AppHandle) {
     quit(&app);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn login_item_format_matches_the_autostart_plugin() {
+        let exe = r"D:\Tools\AgentCD\AgentCD.exe";
+        // auto-launch 0.5: `format!("{} {}", app_path, args.join(" "))`, args `["--autostart"]`.
+        assert_eq!(
+            login_item_value(exe),
+            format!("{} {}", exe, ["--autostart"].join(" "))
+        );
+        assert_eq!(login_item_exe(&login_item_value(exe)), Some(exe));
+        let spaced = r"C:\Program Files\AgentCD\AgentCD.exe";
+        assert_eq!(login_item_exe(&login_item_value(spaced)), Some(spaced));
+        assert_eq!(
+            login_item_exe(&format!("\"{spaced}\" --autostart")),
+            Some(spaced)
+        );
+    }
+
+    #[test]
+    fn login_items_in_another_shape_are_left_alone() {
+        for value in [
+            "",
+            "--autostart",
+            r"D:\AgentCD.exe",
+            r"D:\AgentCD.exe --minimized",
+            r#""D:\AgentCD.exe --autostart"#,
+            r#"cmd /c "D:\AgentCD.exe" --autostart"#,
+        ] {
+            assert_eq!(login_item_exe(value), None, "{value}");
+        }
+    }
+
+    #[test]
+    fn exe_paths_compare_like_windows_does() {
+        let exe = r"D:\Tools\AgentCD.exe";
+        assert!(same_exe(exe, r"d:\tools\agentcd.EXE"));
+        assert!(same_exe(exe, r"\\?\D:\Tools\AgentCD.exe"));
+        assert!(same_exe(exe, "D:/Tools/AgentCD.exe"));
+        assert!(!same_exe(exe, r"E:\Tools\AgentCD.exe"));
+        assert!(!same_exe(exe, r"D:\Tools\AgentCD.old.exe"));
+    }
 }
