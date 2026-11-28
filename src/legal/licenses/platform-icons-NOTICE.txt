@@ -1,0 +1,23 @@
+作者平台图标来源与修改说明（2026-10-17）
+
+抖音图标：Free icons from Streamline — https://streamlinehq.com
+原图：Tiktok Logo / Logos Block，由 Streamline 创作。
+来源：https://github.com/webalys-hq/streamline-vectors/blob/52d750c9ce051e51cb181b7a78932120c48541d0/logos/block/social-medias/tiktok-logo.svg
+许可：Creative Commons Attribution 4.0 International（CC BY 4.0）。
+许可链接：https://creativecommons.org/licenses/by/4.0/
+修改：使用用户提供的 currentColor 单色 SVG；移除原 SVG 元数据，并由 CSS 控制显示尺寸，原 path 几何不变。
+
+B站图标：Icons by Remix Icon — https://remixicon.com
+原图：bilibili-fill，由 Remix Design 创作。
+来源：https://github.com/Remix-Design/RemixIcon/blob/9fb7967c0a4c09910161192bde99efd3df09f5eb/icons/Logos/bilibili-fill.svg
+许可：Remix Icon License v1.0（January 2026）。
+修改：使用用户提供的简化 path；缩放和平移至圆角方块内，通过 SVG mask 镂空并使用 currentColor 显示。
+
+小红书图标：Simple Icons — https://simpleicons.org
+原图：Xiaohongshu。
+来源：https://github.com/simple-icons/simple-icons/blob/4d29a35c954699b389a834aacc97dd6e7e74143c/icons/xiaohongshu.svg
+集合许可：CC0 1.0 Universal；这不表示品牌图标本身及其商标权也属于 CC0。
+原集合记录的品牌来源：https://pro.xiaohongshu.com
+修改：使用用户提供的 SVG path 表示；缩放和平移至圆角方块内，通过 SVG mask 镂空并使用 currentColor 显示。
+
+上述图标仅用于标示并打开作者在相应平台的主页，不表示平台认可、合作或背书。各品牌名称及商标权归其各自权利人所有；上述素材许可不授予商标权。各来源许可与 Simple Icons 免责声明全文随本软件一并提供。

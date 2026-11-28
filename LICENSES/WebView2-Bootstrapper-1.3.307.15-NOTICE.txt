@@ -1,0 +1,13 @@
+Microsoft Edge WebView2 Evergreen Bootstrapper (MicrosoftEdgeWebview2Setup.exe)
+File version 1.3.307.15, product "Microsoft Edge Update", 1,889,488 bytes
+SHA-256 13f6d9cdc8c3e7186e4b180db7f48e199ee97d631480e8391fb3106f338fb21a
+Copyright (C) Microsoft Corporation. All rights reserved.
+Authenticode signed by Microsoft Corporation (Microsoft Code Signing PCA 2024).
+
+Embedded unmodified. It is run only when this computer has no WebView2 Runtime;
+it downloads the runtime from Microsoft and installs it. Microsoft describes
+distributing the bootstrapper together with an app here:
+https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution
+
+Downloaded 2026-10-29 from https://go.microsoft.com/fwlink/p/?LinkId=2124703
+The runtime it installs is under Microsoft's own license terms.

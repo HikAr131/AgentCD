@@ -1,0 +1,207 @@
+/*
+ * AgentCD design tokens. Skeleton from the Hikari design system (grey surfaces, one accent,
+ * warning / danger families); values follow the author's shared small-tool reference pages.
+ * Accent is the logo indigo. Every colour in the product lives here.
+ *
+ * The native window theme (system / light / dark) drives prefers-color-scheme, so the first
+ * frame needs no script. [data-theme] pins a scheme when the appearance setting is not "system";
+ * the two dark blocks must stay identical (tests/frontend/contrast.test.ts checks it, and checks
+ * every text pair below for WCAG contrast).
+ */
+:root {
+  --scheme: light;
+
+  /* Surfaces */
+  --bg-window: #f5f5f7;
+  --bg-sidebar: #ececee;
+  --bg-group: #ffffff;
+  --bg-panel: #f6f6f8;
+  --bg-sheet: #ffffff;
+  --orb-surface: rgba(250, 250, 252, 0.94);
+  --orb-edge: rgba(0, 0, 0, 0.1);
+  --fill: rgba(0, 0, 0, 0.04);
+  --fill-hover: rgba(0, 0, 0, 0.05);
+  --fill-press: rgba(0, 0, 0, 0.08);
+  --fill-selected: rgba(0, 0, 0, 0.07);
+  --separator: rgba(0, 0, 0, 0.08);
+  --stroke: rgba(0, 0, 0, 0.1);
+  --track: rgba(0, 0, 0, 0.08);
+  --ring-track: rgba(0, 0, 0, 0.1);
+
+  /* Text */
+  --text: #1d1d1f;
+  --muted: #67676c;
+  --orb-muted: #5c5c61;
+
+  /* Accent: the only hue besides the state families */
+  --accent: #4f5bd5;
+  --accent-text: #3f49c0;
+  --accent-fill: #4f5bd5;
+  --accent-fill-hover: #4551c9;
+  --accent-tint: rgba(79, 91, 213, 0.14);
+  --on-accent: #ffffff;
+
+  /* States: low = warning (amber), error = danger */
+  --warning: #ad6e00;
+  --warning-text: #8a5a00;
+  --danger: #c4302b;
+  --danger-text: #b42318;
+  --danger-fill: #d13438;
+  --danger-fill-hover: #bd2b2f;
+  --danger-tint: rgba(209, 52, 56, 0.1);
+  --on-danger: #ffffff;
+
+  --focus-ring: rgba(79, 91, 213, 0.72);
+  --scrim: rgba(0, 0, 0, 0.32);
+  --shadow-float: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 8px 24px rgba(0, 0, 0, 0.14);
+  --shadow-orb: 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 2px 6px rgba(0, 0, 0, 0.16);
+  --shadow-knob: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --scheme: dark;
+
+    --bg-window: #1c1c1e;
+    --bg-sidebar: #232326;
+    --bg-group: #2a2a2d;
+    --bg-panel: #262628;
+    --bg-sheet: #2c2c2f;
+    --orb-surface: rgba(36, 36, 39, 0.94);
+    --orb-edge: rgba(255, 255, 255, 0.12);
+    --fill: rgba(255, 255, 255, 0.05);
+    --fill-hover: rgba(255, 255, 255, 0.06);
+    --fill-press: rgba(255, 255, 255, 0.1);
+    --fill-selected: rgba(255, 255, 255, 0.09);
+    --separator: rgba(255, 255, 255, 0.08);
+    --stroke: rgba(255, 255, 255, 0.1);
+    --track: rgba(255, 255, 255, 0.1);
+    --ring-track: rgba(255, 255, 255, 0.12);
+
+    --text: #f5f5f7;
+    --muted: #a1a1a6;
+    --orb-muted: #a8a8ad;
+
+    --accent: #8b95ff;
+    --accent-text: #a9b0ff;
+    --accent-fill: #5763db;
+    --accent-fill-hover: #616ce0;
+    --accent-tint: rgba(139, 149, 255, 0.14);
+    --on-accent: #ffffff;
+
+    --warning: #f0b44c;
+    --warning-text: #f5c162;
+    --danger: #ff6b66;
+    --danger-text: #ff8f86;
+    --danger-fill: #d93036;
+    --danger-fill-hover: #e23d42;
+    --danger-tint: rgba(255, 107, 102, 0.12);
+    --on-danger: #ffffff;
+
+    --focus-ring: rgba(139, 149, 255, 0.72);
+    --scrim: rgba(0, 0, 0, 0.5);
+    --shadow-float: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 8px 24px rgba(0, 0, 0, 0.5);
+    --shadow-orb: 0 0 0 0.5px rgba(0, 0, 0, 0.4), 0 2px 6px rgba(0, 0, 0, 0.32);
+    --shadow-knob: 0 0 0 0.5px rgba(0, 0, 0, 0.2), 0 1px 2px rgba(0, 0, 0, 0.4);
+  }
+}
+
+:root[data-theme="dark"] {
+  --scheme: dark;
+
+  --bg-window: #1c1c1e;
+  --bg-sidebar: #232326;
+  --bg-group: #2a2a2d;
+  --bg-panel: #262628;
+  --bg-sheet: #2c2c2f;
+  --orb-surface: rgba(36, 36, 39, 0.94);
+  --orb-edge: rgba(255, 255, 255, 0.12);
+  --fill: rgba(255, 255, 255, 0.05);
+  --fill-hover: rgba(255, 255, 255, 0.06);
+  --fill-press: rgba(255, 255, 255, 0.1);
+  --fill-selected: rgba(255, 255, 255, 0.09);
+  --separator: rgba(255, 255, 255, 0.08);
+  --stroke: rgba(255, 255, 255, 0.1);
+  --track: rgba(255, 255, 255, 0.1);
+  --ring-track: rgba(255, 255, 255, 0.12);
+
+  --text: #f5f5f7;
+  --muted: #a1a1a6;
+  --orb-muted: #a8a8ad;
+
+  --accent: #8b95ff;
+  --accent-text: #a9b0ff;
+  --accent-fill: #5763db;
+  --accent-fill-hover: #616ce0;
+  --accent-tint: rgba(139, 149, 255, 0.14);
+  --on-accent: #ffffff;
+
+  --warning: #f0b44c;
+  --warning-text: #f5c162;
+  --danger: #ff6b66;
+  --danger-text: #ff8f86;
+  --danger-fill: #d93036;
+  --danger-fill-hover: #e23d42;
+  --danger-tint: rgba(255, 107, 102, 0.12);
+  --on-danger: #ffffff;
+
+  --focus-ring: rgba(139, 149, 255, 0.72);
+  --scrim: rgba(0, 0, 0, 0.5);
+  --shadow-float: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 8px 24px rgba(0, 0, 0, 0.5);
+  --shadow-orb: 0 0 0 0.5px rgba(0, 0, 0, 0.4), 0 2px 6px rgba(0, 0, 0, 0.32);
+  --shadow-knob: 0 0 0 0.5px rgba(0, 0, 0, 0.2), 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+/* Theme-independent scales */
+:root {
+  /* One family, one weight (500): hierarchy comes from size, colour and spacing. */
+  --font-ui: "AgentCD Sans", -apple-system, "SF Pro Text", "PingFang SC", "Segoe UI Variable Text",
+    "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  --text-caption: 12px;
+  --leading-caption: 18px;
+  --text-body: 13px;
+  --leading-body: 20px;
+  --text-headline: 15px;
+  --leading-headline: 22px;
+  --text-title: 17px;
+  --leading-title: 24px;
+  --text-figure: 22px;
+  --leading-figure: 26px;
+  --tracking-figure: -0.02em;
+
+  /* 8 px grid */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-pill: 999px;
+
+  --control-height: 28px;
+  --row-height: 44px;
+
+  --duration-press: 100ms;
+  --duration-fast: 140ms;
+  --duration-base: 160ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --press-scale: 0.97;
+
+  /* Switch knob: white in both schemes, as on macOS. */
+  --knob: #ffffff;
+
+  /* Layout constants shared with the shell (PLAN 3, 5) */
+  --panel-width: 360px;
+  --sidebar-width: 188px;
+  --titlebar-height: 44px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --press-scale: 1;
+  }
+}

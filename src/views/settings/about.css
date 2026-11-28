@@ -1,0 +1,90 @@
+/* Shared by the About blocks (after the shared small-tool About reference page):
+   a 17 px block title, a muted note, and grouped 44 px link rows. */
+.block-title {
+  font-size: var(--text-title);
+  line-height: var(--leading-title);
+  color: var(--text);
+}
+.block-note {
+  margin: var(--space-1) 0 var(--space-3);
+  color: var(--muted);
+  line-height: 1.6;
+}
+.link-group {
+  border-radius: var(--radius-card);
+  background: var(--bg-group);
+  box-shadow: 0 0 0 0.5px var(--separator);
+}
+.link-group > li {
+  position: relative;
+}
+.link-group > li + li::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 44px;
+  right: 0;
+  height: 1px;
+  background: var(--separator);
+  pointer-events: none;
+}
+.link-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--row-height);
+  padding: 0 var(--space-4);
+  text-align: left;
+  border-radius: 0;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+.link-group > li:first-child > .link-row {
+  border-top-left-radius: var(--radius-card);
+  border-top-right-radius: var(--radius-card);
+}
+.link-group > li:last-child > .link-row {
+  border-bottom-left-radius: var(--radius-card);
+  border-bottom-right-radius: var(--radius-card);
+}
+.link-row:hover {
+  background: var(--fill-hover);
+}
+.link-row:active {
+  background: var(--fill-press);
+}
+.link-row:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--focus-ring);
+}
+.link-row__label {
+  white-space: nowrap;
+  color: var(--text);
+}
+.link-row__detail {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.link-row__trail {
+  color: var(--muted);
+}
+.link-row__trail--end {
+  margin-left: auto;
+}
+.text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: var(--space-1) 0;
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  transition: color var(--duration-fast) var(--ease-out);
+}
+.text-link:hover {
+  color: var(--text);
+}

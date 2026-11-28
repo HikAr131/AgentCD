@@ -1,0 +1,1642 @@
+{
+  "source": "lucide-static 1.55.0",
+  "license": "ISC (see LICENSE)",
+  "grid": 24,
+  "strokeWidth": 1.5,
+  "strokeLinecap": "round",
+  "strokeLinejoin": "round",
+  "icons": {
+    "home": {
+      "lucide": "house",
+      "sfSymbol": "house",
+      "meaning": "首页",
+      "group": "导航",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+          }
+        ]
+      ]
+    },
+    "settings": {
+      "lucide": "settings",
+      "sfSymbol": "gearshape",
+      "meaning": "设置",
+      "group": "导航",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"
+          }
+        ],
+        [
+          "circle",
+          {
+            "cx": "12",
+            "cy": "12",
+            "r": "3"
+          }
+        ]
+      ]
+    },
+    "about": {
+      "lucide": "info",
+      "sfSymbol": "info.circle",
+      "meaning": "关于；提示信息",
+      "group": "导航",
+      "nodes": [
+        [
+          "circle",
+          {
+            "cx": "12",
+            "cy": "12",
+            "r": "10"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M12 16v-4"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M12 8h.01"
+          }
+        ]
+      ]
+    },
+    "help": {
+      "lucide": "circle-help",
+      "sfSymbol": "questionmark.circle",
+      "meaning": "帮助",
+      "group": "导航",
+      "nodes": [
+        [
+          "circle",
+          {
+            "cx": "12",
+            "cy": "12",
+            "r": "10"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M12 17h.01"
+          }
+        ]
+      ]
+    },
+    "feedback": {
+      "lucide": "message-square-warning",
+      "sfSymbol": "exclamationmark.bubble",
+      "meaning": "反馈问题",
+      "group": "导航",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M12 15h.01"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M12 7v4"
+          }
+        ]
+      ]
+    },
+    "history": {
+      "lucide": "history",
+      "sfSymbol": "clock.arrow.circlepath",
+      "meaning": "历史、记录",
+      "group": "导航",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M3 3v5h5"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M12 7v5l4 2"
+          }
+        ]
+      ]
+    },
+    "log": {
+      "lucide": "file-text",
+      "sfSymbol": "doc.text",
+      "meaning": "日志",
+      "group": "导航",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M14 2v5a1 1 0 0 0 1 1h5"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M10 9H8"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M16 13H8"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M16 17H8"
+          }
+        ]
+      ]
+    },
+    "download": {
+      "lucide": "circle-arrow-down",
+      "sfSymbol": "arrow.down.circle",
+      "meaning": "下载",
+      "group": "导航",
+      "nodes": [
+        [
+          "circle",
+          {
+            "cx": "12",
+            "cy": "12",
+            "r": "10"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M12 8v8"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "m8 12 4 4 4-4"
+          }
+        ]
+      ]
+    },
+    "game": {
+      "lucide": "gamepad-2",
+      "sfSymbol": "gamecontroller",
+      "meaning": "游戏",
+      "group": "导航",
+      "nodes": [
+        [
+          "line",
+          {
+            "x1": "6",
+            "x2": "10",
+            "y1": "11",
+            "y2": "11"
+          }
+        ],
+        [
+          "line",
+          {
+            "x1": "8",
+            "x2": "8",
+            "y1": "9",
+            "y2": "13"
+          }
+        ],
+        [
+          "line",
+          {
+            "x1": "15",
+            "x2": "15.01",
+            "y1": "12",
+            "y2": "12"
+          }
+        ],
+        [
+          "line",
+          {
+            "x1": "18",
+            "x2": "18.01",
+            "y1": "10",
+            "y2": "10"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"
+          }
+        ]
+      ]
+    },
+    "diagnose": {
+      "lucide": "stethoscope",
+      "sfSymbol": "stethoscope",
+      "meaning": "诊断",
+      "group": "导航",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M11 2v2"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M5 2v2"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M8 15a6 6 0 0 0 12 0v-3"
+          }
+        ],
+        [
+          "circle",
+          {
+            "cx": "20",
+            "cy": "10",
+            "r": "2"
+          }
+        ]
+      ]
+    },
+    "addon": {
+      "lucide": "puzzle",
+      "sfSymbol": "puzzlepiece.extension",
+      "meaning": "插件、组件",
+      "group": "导航",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"
+          }
+        ]
+      ]
+    },
+    "overlay": {
+      "lucide": "layers",
+      "sfSymbol": "square.3.layers.3d",
+      "meaning": "叠加层、图层",
+      "group": "导航",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"
+          }
+        ]
+      ]
+    },
+    "display": {
+      "lucide": "monitor",
+      "sfSymbol": "display",
+      "meaning": "显示器、显示设置",
+      "group": "导航",
+      "nodes": [
+        [
+          "rect",
+          {
+            "width": "20",
+            "height": "14",
+            "x": "2",
+            "y": "3",
+            "rx": "2"
+          }
+        ],
+        [
+          "line",
+          {
+            "x1": "8",
+            "x2": "16",
+            "y1": "21",
+            "y2": "21"
+          }
+        ],
+        [
+          "line",
+          {
+            "x1": "12",
+            "x2": "12",
+            "y1": "17",
+            "y2": "21"
+          }
+        ]
+      ]
+    },
+    "reinstall": {
+      "lucide": "monitor-down",
+      "sfSymbol": "desktopcomputer.and.arrow.down",
+      "meaning": "重装系统、部署",
+      "group": "导航",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M12 13V7"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "m15 10-3 3-3-3"
+          }
+        ],
+        [
+          "rect",
+          {
+            "width": "20",
+            "height": "14",
+            "x": "2",
+            "y": "3",
+            "rx": "2"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M12 17v4"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M8 21h8"
+          }
+        ]
+      ]
+    },
+    "disk": {
+      "lucide": "hard-drive",
+      "sfSymbol": "internaldrive",
+      "meaning": "磁盘、分区",
+      "group": "导航",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M10 16h.01"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M2.212 11.577a2 2 0 0 0-.212.896V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5.527a2 2 0 0 0-.212-.896L18.55 5.11A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M21.946 12.013H2.054"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M6 16h.01"
+          }
+        ]
+      ]
+    },
+    "map": {
+      "lucide": "map",
+      "sfSymbol": "map",
+      "meaning": "地图",
+      "group": "导航",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M15 5.764v15"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M9 3.236v15"
+          }
+        ]
+      ]
+    },
+    "fishing": {
+      "lucide": "fish",
+      "sfSymbol": "fish",
+      "meaning": "钓鱼",
+      "group": "导航",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M6.5 12c.94-3.46 4.94-6 8.5-6 3.56 0 6.06 2.54 7 6-.94 3.47-3.44 6-7 6s-7.56-2.53-8.5-6Z"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M18 12v.5"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M16 17.93a9.77 9.77 0 0 1 0-11.86"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M7 10.67C7 8 5.58 5.97 2.73 5.5c-1 1.5-1 5 .23 6.5-1.24 1.5-1.24 5-.23 6.5C5.58 18.03 7 16 7 13.33"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M10.46 7.26C10.2 5.88 9.17 4.24 8 3h5.8a2 2 0 0 1 1.98 1.67l.23 1.4"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "m16.01 17.93-.23 1.4A2 2 0 0 1 13.8 21H9.5a5.96 5.96 0 0 0 1.49-3.98"
+          }
+        ]
+      ]
+    },
+    "package": {
+      "lucide": "package",
+      "sfSymbol": "shippingbox",
+      "meaning": "物品、收集",
+      "group": "导航",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M12 22V12"
+          }
+        ],
+        [
+          "polyline",
+          {
+            "points": "3.29 7 12 12 20.71 7"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "m7.5 4.27 9 5.15"
+          }
+        ]
+      ]
+    },
+    "trend": {
+      "lucide": "trending-up",
+      "sfSymbol": "chart.line.uptrend.xyaxis",
+      "meaning": "行情、趋势",
+      "group": "导航",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M16 7h6v6"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "m22 7-8.5 8.5-5-5L2 17"
+          }
+        ]
+      ]
+    },
+    "clean": {
+      "lucide": "brush-cleaning",
+      "sfSymbol": "paintbrush",
+      "meaning": "清理",
+      "group": "导航",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "m16 22-1-4"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M19 14a1 1 0 0 0 1-1v-1a2 2 0 0 0-2-2h-3a1 1 0 0 1-1-1V4a2 2 0 0 0-4 0v5a1 1 0 0 1-1 1H6a2 2 0 0 0-2 2v1a1 1 0 0 0 1 1"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M19 14H5l-1.973 6.767A1 1 0 0 0 4 22h16a1 1 0 0 0 .973-1.233z"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "m8 22 1-4"
+          }
+        ]
+      ]
+    },
+    "advanced": {
+      "lucide": "sliders-horizontal",
+      "sfSymbol": "slider.horizontal.3",
+      "meaning": "高级设置、调校",
+      "group": "导航",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M10 5H3"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M12 19H3"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M14 3v4"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M16 17v4"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M21 12h-9"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M21 19h-5"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M21 5h-7"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M8 10v4"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M8 12H3"
+          }
+        ]
+      ]
+    },
+    "restore": {
+      "lucide": "archive-restore",
+      "sfSymbol": "arrow.uturn.backward.circle",
+      "meaning": "恢复备份",
+      "group": "导航",
+      "nodes": [
+        [
+          "rect",
+          {
+            "width": "20",
+            "height": "5",
+            "x": "2",
+            "y": "3",
+            "rx": "1"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M4 8v11a2 2 0 0 0 2 2h2"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M20 8v11a2 2 0 0 1-2 2h-2"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "m9 15 3-3 3 3"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M12 12v9"
+          }
+        ]
+      ]
+    },
+    "protect": {
+      "lucide": "shield-check",
+      "sfSymbol": "checkmark.shield",
+      "meaning": "保护、安全",
+      "group": "导航",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "m9 12 2 2 4-4"
+          }
+        ]
+      ]
+    },
+    "auto": {
+      "lucide": "zap",
+      "sfSymbol": "bolt",
+      "meaning": "自动",
+      "group": "导航",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M15.914 4a1.5 1.5 0 00-2.474-1.561l-9 9A1.5 1.5 0 005.5 14h4.002a.5.5 0 01.471.666L8.086 20a1.5 1.5 0 002.475 1.56l9-9A1.5 1.5 0 0018.5 10h-3.997a.5.5 0 01-.472-.667z"
+          }
+        ]
+      ]
+    },
+    "external": {
+      "lucide": "arrow-up-right",
+      "sfSymbol": "arrow.up.right",
+      "meaning": "在浏览器打开（外链）",
+      "group": "动作",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M7 7h10v10"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M7 17 17 7"
+          }
+        ]
+      ]
+    },
+    "refresh": {
+      "lucide": "rotate-cw",
+      "sfSymbol": "arrow.clockwise",
+      "meaning": "刷新、重新检查",
+      "group": "动作",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M21 3v5h-5"
+          }
+        ]
+      ]
+    },
+    "folder": {
+      "lucide": "folder",
+      "sfSymbol": "folder",
+      "meaning": "打开文件夹",
+      "group": "动作",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"
+          }
+        ]
+      ]
+    },
+    "export": {
+      "lucide": "share",
+      "sfSymbol": "square.and.arrow.up",
+      "meaning": "导出",
+      "group": "动作",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M12 2v13"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "m16 6-4-4-4 4"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"
+          }
+        ]
+      ]
+    },
+    "copy": {
+      "lucide": "copy",
+      "sfSymbol": "doc.on.doc",
+      "meaning": "复制",
+      "group": "动作",
+      "nodes": [
+        [
+          "rect",
+          {
+            "width": "14",
+            "height": "14",
+            "x": "8",
+            "y": "8",
+            "rx": "2",
+            "ry": "2"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"
+          }
+        ]
+      ]
+    },
+    "search": {
+      "lucide": "search",
+      "sfSymbol": "magnifyingglass",
+      "meaning": "搜索",
+      "group": "动作",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "m21 21-4.34-4.34"
+          }
+        ],
+        [
+          "circle",
+          {
+            "cx": "11",
+            "cy": "11",
+            "r": "8"
+          }
+        ]
+      ]
+    },
+    "delete": {
+      "lucide": "trash",
+      "sfSymbol": "trash",
+      "meaning": "删除",
+      "group": "动作",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M10 11v6"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M14 11v6"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M3 6h18"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"
+          }
+        ]
+      ]
+    },
+    "add": {
+      "lucide": "plus",
+      "sfSymbol": "plus",
+      "meaning": "添加",
+      "group": "动作",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M5 12h14"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M12 5v14"
+          }
+        ]
+      ]
+    },
+    "undo": {
+      "lucide": "undo-2",
+      "sfSymbol": "arrow.uturn.backward",
+      "meaning": "撤销",
+      "group": "动作",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M9 14 4 9l5-5"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"
+          }
+        ]
+      ]
+    },
+    "revert": {
+      "lucide": "rotate-ccw",
+      "sfSymbol": "arrow.counterclockwise",
+      "meaning": "恢复默认",
+      "group": "动作",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M3 3v5h5"
+          }
+        ]
+      ]
+    },
+    "start": {
+      "lucide": "circle-play",
+      "sfSymbol": "play.circle",
+      "meaning": "开始",
+      "group": "动作",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z"
+          }
+        ],
+        [
+          "circle",
+          {
+            "cx": "12",
+            "cy": "12",
+            "r": "10"
+          }
+        ]
+      ]
+    },
+    "video": {
+      "lucide": "circle-play",
+      "sfSymbol": "play.circle",
+      "meaning": "视频教程、观看视频",
+      "group": "动作",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z",
+            "fill": "currentColor"
+          }
+        ],
+        [
+          "circle",
+          {
+            "cx": "12",
+            "cy": "12",
+            "r": "10"
+          }
+        ]
+      ]
+    },
+    "stop": {
+      "lucide": "circle-stop",
+      "sfSymbol": "stop.circle",
+      "meaning": "停止",
+      "group": "动作",
+      "nodes": [
+        [
+          "circle",
+          {
+            "cx": "12",
+            "cy": "12",
+            "r": "10"
+          }
+        ],
+        [
+          "rect",
+          {
+            "x": "9",
+            "y": "9",
+            "width": "6",
+            "height": "6",
+            "rx": "1"
+          }
+        ]
+      ]
+    },
+    "sound": {
+      "lucide": "volume-2",
+      "sfSymbol": "speaker.wave.2",
+      "meaning": "声音",
+      "group": "动作",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M16 9a5 5 0 0 1 0 6"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M19.364 18.364a9 9 0 0 0 0-12.728"
+          }
+        ]
+      ]
+    },
+    "image": {
+      "lucide": "image",
+      "sfSymbol": "photo",
+      "meaning": "图片",
+      "group": "动作",
+      "nodes": [
+        [
+          "rect",
+          {
+            "width": "18",
+            "height": "18",
+            "x": "3",
+            "y": "3",
+            "rx": "2",
+            "ry": "2"
+          }
+        ],
+        [
+          "circle",
+          {
+            "cx": "9",
+            "cy": "9",
+            "r": "2"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"
+          }
+        ]
+      ]
+    },
+    "keyboard": {
+      "lucide": "keyboard",
+      "sfSymbol": "keyboard",
+      "meaning": "快捷键",
+      "group": "动作",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M10 8h.01"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M12 12h.01"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M14 8h.01"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M16 12h.01"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M18 8h.01"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M6 8h.01"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M7 16h10"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M8 12h.01"
+          }
+        ],
+        [
+          "rect",
+          {
+            "width": "20",
+            "height": "16",
+            "x": "2",
+            "y": "4",
+            "rx": "2"
+          }
+        ]
+      ]
+    },
+    "mouse": {
+      "lucide": "mouse-pointer-2",
+      "sfSymbol": "cursorarrow",
+      "meaning": "鼠标",
+      "group": "动作",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"
+          }
+        ]
+      ]
+    },
+    "timer": {
+      "lucide": "timer",
+      "sfSymbol": "timer",
+      "meaning": "计时",
+      "group": "动作",
+      "nodes": [
+        [
+          "line",
+          {
+            "x1": "10",
+            "x2": "14",
+            "y1": "2",
+            "y2": "2"
+          }
+        ],
+        [
+          "line",
+          {
+            "x1": "12",
+            "x2": "15",
+            "y1": "14",
+            "y2": "11"
+          }
+        ],
+        [
+          "circle",
+          {
+            "cx": "12",
+            "cy": "14",
+            "r": "8"
+          }
+        ]
+      ]
+    },
+    "view": {
+      "lucide": "eye",
+      "sfSymbol": "eye",
+      "meaning": "查看",
+      "group": "动作",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"
+          }
+        ],
+        [
+          "circle",
+          {
+            "cx": "12",
+            "cy": "12",
+            "r": "3"
+          }
+        ]
+      ]
+    },
+    "coffee": {
+      "lucide": "coffee",
+      "sfSymbol": "cup.and.saucer",
+      "meaning": "请我喝杯咖啡",
+      "group": "动作",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M10 2v2"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M14 2v2"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M6 2v2"
+          }
+        ]
+      ]
+    },
+    "chevron-right": {
+      "lucide": "chevron-right",
+      "sfSymbol": "chevron.right",
+      "meaning": "进入下一级",
+      "group": "动作",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "m9 18 6-6-6-6"
+          }
+        ]
+      ]
+    },
+    "chevron-down": {
+      "lucide": "chevron-down",
+      "sfSymbol": "chevron.down",
+      "meaning": "展开",
+      "group": "动作",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "m6 9 6 6 6-6"
+          }
+        ]
+      ]
+    },
+    "chevron-up": {
+      "lucide": "chevron-up",
+      "sfSymbol": "chevron.up",
+      "meaning": "收起",
+      "group": "动作",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "m18 15-6-6-6 6"
+          }
+        ]
+      ]
+    },
+    "chevron-left": {
+      "lucide": "chevron-left",
+      "sfSymbol": "chevron.left",
+      "meaning": "返回上一级",
+      "group": "动作",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "m15 18-6-6 6-6"
+          }
+        ]
+      ]
+    },
+    "arrow-right": {
+      "lucide": "arrow-right",
+      "sfSymbol": "arrow.right",
+      "meaning": "向右、下一步",
+      "group": "动作",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M5 12h14"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "m12 5 7 7-7 7"
+          }
+        ]
+      ]
+    },
+    "check": {
+      "lucide": "check",
+      "sfSymbol": "checkmark",
+      "meaning": "已选中、确认",
+      "group": "动作",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M20 6 9 17l-5-5"
+          }
+        ]
+      ]
+    },
+    "region": {
+      "lucide": "scan",
+      "sfSymbol": "viewfinder",
+      "meaning": "选择屏幕区域",
+      "group": "动作",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M3 7V5a2 2 0 0 1 2-2h2"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M17 3h2a2 2 0 0 1 2 2v2"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M21 17v2a2 2 0 0 1-2 2h-2"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M7 21H5a2 2 0 0 1-2-2v-2"
+          }
+        ]
+      ]
+    },
+    "list": {
+      "lucide": "list",
+      "sfSymbol": "list.bullet",
+      "meaning": "列表",
+      "group": "动作",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M3 5h.01"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M3 12h.01"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M3 19h.01"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M8 5h13"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M8 12h13"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M8 19h13"
+          }
+        ]
+      ]
+    },
+    "success": {
+      "lucide": "circle-check",
+      "sfSymbol": "checkmark.circle",
+      "meaning": "成功",
+      "group": "状态",
+      "nodes": [
+        [
+          "circle",
+          {
+            "cx": "12",
+            "cy": "12",
+            "r": "10"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "m16 9-5.5 5.5L8 12"
+          }
+        ]
+      ]
+    },
+    "warning": {
+      "lucide": "triangle-alert",
+      "sfSymbol": "exclamationmark.triangle",
+      "meaning": "警告",
+      "group": "状态",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M12 9v4"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M12 17h.01"
+          }
+        ]
+      ]
+    },
+    "error": {
+      "lucide": "circle-x",
+      "sfSymbol": "xmark.circle",
+      "meaning": "失败",
+      "group": "状态",
+      "nodes": [
+        [
+          "circle",
+          {
+            "cx": "12",
+            "cy": "12",
+            "r": "10"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "m15 9-6 6"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "m9 9 6 6"
+          }
+        ]
+      ]
+    },
+    "window-minimize": {
+      "lucide": "minus",
+      "sfSymbol": "minus",
+      "meaning": "最小化",
+      "group": "窗口",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M5 12h14"
+          }
+        ]
+      ]
+    },
+    "tray": {
+      "lucide": "panel-bottom-dashed",
+      "sfSymbol": "rectangle.bottomthird.inset.filled",
+      "meaning": "收起到系统托盘",
+      "group": "窗口",
+      "nodes": [
+        [
+          "rect",
+          {
+            "width": "18",
+            "height": "18",
+            "x": "3",
+            "y": "3",
+            "rx": "2"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M14 15h1"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M19 15h2"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M3 15h2"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M9 15h1"
+          }
+        ]
+      ]
+    },
+    "window-maximize": {
+      "lucide": "square",
+      "sfSymbol": "square",
+      "meaning": "最大化",
+      "group": "窗口",
+      "nodes": [
+        [
+          "rect",
+          {
+            "width": "18",
+            "height": "18",
+            "x": "3",
+            "y": "3",
+            "rx": "2"
+          }
+        ]
+      ]
+    },
+    "window-restore": {
+      "lucide": "copy",
+      "sfSymbol": "square.on.square",
+      "meaning": "还原窗口",
+      "group": "窗口",
+      "nodes": [
+        [
+          "rect",
+          {
+            "width": "14",
+            "height": "14",
+            "x": "8",
+            "y": "8",
+            "rx": "2",
+            "ry": "2"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"
+          }
+        ]
+      ]
+    },
+    "window-close": {
+      "lucide": "x",
+      "sfSymbol": "xmark",
+      "meaning": "关闭",
+      "group": "窗口",
+      "nodes": [
+        [
+          "path",
+          {
+            "d": "M18 6 6 18"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "m6 6 12 12"
+          }
+        ]
+      ]
+    }
+  }
+}

@@ -1,0 +1,119 @@
+{
+  "family": "Resource Han Rounded CN",
+  "bundledFamily": "AgentCD Sans",
+  "version": "0.990",
+  "weight": "Medium",
+  "weightClass": 500,
+  "sourceBytes": 14423652,
+  "sourceSha256": "b2ec1727fbc04b70255db6cb71be0eca3b7a7167ef11655059c5576cc920143f",
+  "sourceArchive": "https://github.com/CyanoHao/Resource-Han-Rounded/releases/download/v0.990/RHR-CN-0.990.7z",
+  "sourceArchiveSha256": "e7005f7b4a7a0b8352d32c4a1358ff47564eb73be7fdb2db00d9f792755e9dc7",
+  "upstreamCommit": "e2aa86c72809c2c42a54ac810b82aeb3236ba267",
+  "license": "SIL OFL 1.1",
+  "licenseSource": "https://raw.githubusercontent.com/CyanoHao/Resource-Han-Rounded/e2aa86c72809c2c42a54ac810b82aeb3236ba267/LICENSE.txt",
+  "licenseSha256": "7abe5f490780cd2fd5a67502b993e244ef87d631fb7b98244e9819ff590da4af",
+  "sourceNames": {
+    "0": [
+      "Copyright © 2018—2019 Cyano Hao. Portions © 2014, 2015, 2018 Adobe (http://www.adobe.com/)."
+    ],
+    "1": [
+      "Resource Han Rounded CN Medium"
+    ],
+    "2": [
+      "Regular"
+    ],
+    "3": [
+      "Resource Han Rounded CN Medium 0.990"
+    ],
+    "4": [
+      "Resource Han Rounded CN Medium"
+    ],
+    "5": [
+      "0.990"
+    ],
+    "6": [
+      "Resource-Han-Rounded-CN-Medium"
+    ],
+    "8": [
+      "Cyano Hao"
+    ],
+    "9": [
+      "Cyano Hao (round all glyphs); Ryoko NISHIZUKA 西塚涼子 (kana, bopomofo & ideographs); Paul D. Hunt (Latin, Greek & Cyrillic); Sandoll Communications 산돌커뮤니케이션, Soo-young JANG 장수영 & Joo-yeon KANG 강주연 (hangul elements, letters & syllables); Dr. Ken Lunde (project architect, glyph set definition & overall production); Masataka HATTORI 服部正貴 (production & ideograph elements)"
+    ],
+    "11": [
+      "https://github.com/CyanoHao"
+    ],
+    "13": [
+      "This Font Software is licensed under the SIL Open Font License, Version 1.1. This Font Software is distributed on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the SIL Open Font License for the specific language, permissions and limitations governing your use of this Font Software."
+    ],
+    "14": [
+      "http://scripts.sil.org/OFL"
+    ],
+    "16": [
+      "Resource Han Rounded CN"
+    ],
+    "17": [
+      "Medium"
+    ]
+  },
+  "tools": {
+    "fonttools": "4.61.1",
+    "brotli": "1.2.0"
+  },
+  "commonSet": "GB2312 level 1",
+  "commonCharacters": 3755,
+  "requestedCharacters": 3888,
+  "coveredRequestedCharacters": 3888,
+  "fallbackCodepoints": [],
+  "fonts": [
+    {
+      "file": "AgentCDSans-Medium.woff2",
+      "bytes": 606120,
+      "sha256": "a5b1e18707a636139e1e024b045928fa50b34327b90f99d1f91d6c674b388739",
+      "names": {
+        "0": [
+          "Copyright © 2018—2019 Cyano Hao. Portions © 2014, 2015, 2018 Adobe (http://www.adobe.com/)."
+        ],
+        "1": [
+          "AgentCD Sans"
+        ],
+        "2": [
+          "Medium"
+        ],
+        "3": [
+          "AgentCD Sans Medium; 0.990; subset"
+        ],
+        "4": [
+          "AgentCD Sans Medium"
+        ],
+        "5": [
+          "0.990"
+        ],
+        "6": [
+          "AgentCDSans-Medium"
+        ],
+        "8": [
+          "Cyano Hao"
+        ],
+        "9": [
+          "Cyano Hao (round all glyphs); Ryoko NISHIZUKA 西塚涼子 (kana, bopomofo & ideographs); Paul D. Hunt (Latin, Greek & Cyrillic); Sandoll Communications 산돌커뮤니케이션, Soo-young JANG 장수영 & Joo-yeon KANG 강주연 (hangul elements, letters & syllables); Dr. Ken Lunde (project architect, glyph set definition & overall production); Masataka HATTORI 服部正貴 (production & ideograph elements)"
+        ],
+        "11": [
+          "https://github.com/CyanoHao"
+        ],
+        "13": [
+          "This Font Software is licensed under the SIL Open Font License, Version 1.1. This Font Software is distributed on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the SIL Open Font License for the specific language, permissions and limitations governing your use of this Font Software."
+        ],
+        "14": [
+          "http://scripts.sil.org/OFL"
+        ],
+        "16": [
+          "AgentCD Sans"
+        ],
+        "17": [
+          "Medium"
+        ]
+      }
+    }
+  ]
+}

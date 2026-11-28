@@ -1,0 +1,151 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  /* Transparent until a view claims the window: the orb window must never flash a solid frame. */
+  background: transparent;
+}
+html {
+  font-family: var(--font-ui);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  /* 400 still selects the only "AgentCD Sans" face (500 is the nearest weight at or above it),
+     while system fallbacks for missing glyphs stay regular instead of turning bold. */
+  font-weight: 400;
+  font-synthesis: none;
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  -webkit-text-size-adjust: 100%;
+}
+:root[data-view="panel"] body {
+  background: var(--bg-panel);
+}
+:root[data-view="settings"] body {
+  background: var(--bg-window);
+}
+/* The scheme is set on body, never on the root: a root with a dark used scheme makes Chromium
+   paint an opaque canvas, which would show as a black box around the transparent orb window. */
+body {
+  color-scheme: var(--scheme);
+}
+body,
+#app {
+  height: 100vh;
+  overflow: hidden;
+}
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol,
+figure,
+dl,
+dd {
+  margin: 0;
+}
+h1,
+h2,
+h3,
+h4 {
+  font-size: inherit;
+  font-weight: inherit;
+}
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Desktop chrome is not text: buttons and titles are not selectable; readable content opts back in. */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+}
+input,
+textarea,
+pre,
+code,
+.selectable {
+  -webkit-user-select: text;
+  user-select: text;
+}
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+summary {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+}
+img,
+svg {
+  display: block;
+}
+img {
+  max-width: 100%;
+  -webkit-user-drag: none;
+}
+p {
+  text-wrap: pretty;
+}
+code,
+pre,
+kbd {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+:focus:not(:focus-visible) {
+  outline: none;
+}
+::selection {
+  background: var(--accent-tint);
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+.secondary {
+  color: var(--muted);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}

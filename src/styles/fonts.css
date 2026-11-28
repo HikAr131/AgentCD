@@ -1,0 +1,9 @@
+/* Resource Han Rounded CN Medium, subset to the glyphs the interface uses (scripts/subset_fonts.py).
+   A single weight: never let the browser synthesise bold or italic from it. */
+@font-face {
+  font-family: "AgentCD Sans";
+  font-style: normal;
+  font-weight: 500;
+  font-display: block;
+  src: url("/fonts/AgentCDSans-Medium.woff2") format("woff2");
+}

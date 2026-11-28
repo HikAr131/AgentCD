@@ -1,0 +1,18 @@
+[workspace]
+resolver = "2"
+members = ["crates/agentcd-core", "src-tauri"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2021"
+rust-version = "1.98"
+authors = ["Hikari"]
+license = "MIT"
+repository = "https://github.com/HikAr131/AgentCD"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

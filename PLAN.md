@@ -1,0 +1,188 @@
+# AgentCD 計畫
+
+> 建議執行者 / 檔位：Opus 5.5 xhigh（跨 Rust 核心、Tauri 外殼、Vue 介面三層，讀取格式多且邊界多）；不交 agy。
+> 通用方案：作者所有小工具共用的方案（不在本倉庫）。本檔與它衝突處都列在「偏離通用方案」，其餘照它。
+> 寫於 2026-11-27。
+
+## 1. 目標
+
+一個常駐托盤的小工具，讓使用者**不用點開三個軟體**就看得到 Codex、Claude、Antigravity（agy）三家的剩餘額度與重置時間：
+
+- 托盤圖示一眼看出最吃緊的那一家；滑過有三家摘要。
+- 點托盤彈出面板：每家每個額度視窗（5 小時、每週、單一模型每週）的剩餘百分比與重置倒數。
+- 桌面懸浮小膠囊（可關）：三個額度環常駐，不用點。
+- 額度恢復（只提醒用掉一半以上的視窗，免得每次重置都打擾）、額度快用完時發系統通知。
+
+形式參考使用者參與開發的 [zoefix/agent-speed](https://github.com/zoefix/agent-speed)（MIT）：懸浮窗 + 托盤 / 選單列 + 面板 + 設定窗。讀額度的規則借它的 `spec/QUOTAS.md`（第 1–9 節），本專案只做「額度」這一件事。
+
+## 2. 已知事實（2026-11-27 在本機實測）
+
+| 來源 | 讀法 | 本機實測 |
+|---|---|---|
+| Codex（CLI 與桌面版共用 `~/.codex`） | `~/.codex/sessions/**/rollout-*.jsonl`（與 `archived_sessions`）裡 `event_msg` / `token_count` 行的 `payload.rate_limits` | 讀到：`limit_id=codex`，`primary` 每週 60%、`resets_at` 1796108434，`plan_type=prolite`，沒有 5 小時視窗 |
+| Claude 桌面版（Microsoft Store 版也寫在 `%APPDATA%\Claude`） | 桌面版自己快取的 `https://claude.ai/api/organizations/<uuid>/usage` 回應。**Windows 是 Chromium blockfile 快取**（`Cache_Data\index`、`data_0..3`、`f_xxxxxx`），macOS / Linux 是 simple cache（`<16 hex>_0`） | blockfile 解析讀到 4 筆，最新一筆 `Date` 13:55 GMT：每週 17%、Fable 每週 0%，重置 2026-12-03T21:00Z，沒有 5 小時視窗；body 是 zstd |
+| Claude Code CLI | `~/.claude.json` 的 `cachedUsageUtilization`（Claude Code 自己快取的同一份 usage 回應） | 檔案在，但這台的值停在 2026-09-25（使用者平常用桌面版的 Code 分頁，它不寫這份），只能當格式樣本 |
+| Antigravity | `agy -p /usage --output-format json`（agy 自己的用量報告，不開回合、不耗額度） | agy 1.5.18，8.4 秒，`num_turns 0`、`total_tokens 0`；Gemini 每週剩 17.8%、5 小時剩 12.2%；Claude/GPT 每週剩 50%、5 小時 `reset_time` 1970（未開始） |
+| Antigravity（桌面版 / IDE 在跑時） | `~/.gemini/antigravity/daemon/hub_*.json`、`ls_*.json` 的 `pid`、`httpPort`、`csrfToken` → loopback `RetrieveUserQuotaSummary`；方案名稱另問 `GetUserStatus`，只取 `userStatus.userTier.name` | 2026-11-27 實測（IDE 開著）：摘要回 `groups`；`GetUserStatus` 的 `userTier` 為 `{"id":"g1-pro-tier","name":"Google AI Pro"}`。agy 的 `/usage`、`/credits` 都不帶方案，所以 IDE 沒開過時不顯示方案 |
+
+不做的路（理由）：
+- **不讀任何憑證、不打廠商用量 API**：Anthropic 不允許第三方「收集、儲存或轉介 Claude.ai 憑證或 session token」（agent-speed QUOTAS 第 1 節同一判斷）；Claude 的 `api/oauth/usage` 因此不用。Codex 的 `chatgpt.com/backend-api/wham/usage` 本機實測可用，但要讀 `auth.json` 的 token，且刷新 token 會讓官方 App 被登出；Codex 每用一次就會寫新的 rate_limits，本機記錄已夠用，與 agent-speed 的選擇一致。
+- **不改 Claude Code 的 `settings.json`**（agent-speed 的 status line 橋接）：v1 不做，桌面版快取已涵蓋同一帳號；之後有只用 CLI 的使用者再議。
+
+## 3. 決策表
+
+| 項目 | 決定 | 理由 / 誰定的 |
+|---|---|---|
+| 顯示名 / 內部名 | AgentCD / AgentCD | 使用者與 Gemini 討論定名 |
+| 平台與授權 | Windows + macOS，MIT 開源 | 使用者 2026-11-27 選定 |
+| 框架 | Rust + Tauri 2 + Vue 3 + TypeScript | 使用者偏好；一份程式碼出兩個平台；本機能完整建置 Windows，macOS 靠 CI |
+| 形式 | 托盤 / 選單列 + 面板 + 懸浮膠囊 + 設定窗 | 使用者指定參考 agent-speed 的形式 |
+| 字型 | 資源圓體 Medium（OFL），子集化 woff2 隨包 | 使用者 2026-11-27 選定 |
+| 管理員權限 | 平常 `asInvoker`；缺 WebView2 時才以 UAC 自我提權補裝 | 使用者 2026-11-27 選定 |
+| 強調色 | logo 的靛藍，深淺兩套各取一值（見第 6 節） | 通用方案 3.4 |
+| 介面語言 | 簡體中文（預設）＋ English，跟隨系統，設定可改 | 開源給海外使用者；繁中之後再加 |
+| 顯示「剩餘」還是「已用」 | 剩餘（百分比與條都是剩多少） | 使用者問的是「還有多少額度」；agy 本身也報剩餘 |
+| 外部審查 | 做完 codex 冷讀一輪 | 使用者 2026-11-27 選「只冷讀」 |
+| Gemini 找洞 | 不叫 | 使用者 2026-11-27 選「這次不用」 |
+| 關於頁內容 | 頂部一張卡：AgentCD 與版本、`HikAr131/AgentCD`（「如果覺得好用，歡迎在 GitHub 上給個 Star。」）、「提建議與反饋」（GitHub Issues）；其下日誌與診斷、作者三個平台（抖音、B站、小紅書；不用通用方案的標題「免費公開分享」與「這個軟件免費給大家使用」，只留一句「如有建議或反饋，歡迎通過以下平台或者到 GitHub Issues 告訴我。」）、免責聲明；**不放「請我喝杯咖啡」與其他產品的下載入口**；GitHub 圖示用使用者指定的 Fontisto 圖示（MIT） | 使用者 2026-11-27 定：這是要上傳 GitHub 的開源專案，要能去 GitHub 提建議、引導給 Star（參考 cc-haha 的關於頁） |
+| 公開方式 | `HikAr131/AgentCD` 公開（MIT），從單一初始提交開始；公開前的開發歷史改名為私有 `HikAr131/AgentCD-history` 保存，不再更新 | 使用者 2026-11-27 選「乾淨重來」：舊歷史裡有已刪掉的收款海報與其他產品圖示，不能公開 |
+
+### 偏離通用方案（都寫理由）
+
+- **開源、兩個平台**：源碼公開在 `HikAr131/AgentCD`（2026-11-27 起，見決策表「公開方式」），不另建 `-release` 發布倉庫；對公開倉庫的推送、發版逐次問。
+- **設定窗 720 × 480 帶側欄**：只有「通用 / 額度來源 / 關於」三頁、每頁一兩組設定，960 × 640 會大片留白；macOS 選單列工具的設定窗也是這個量級。固定大小，不可縮放。
+- **面板與懸浮膠囊不套四檔尺寸**：它們是浮層（托盤彈出面板、桌面小組件），寬度固定 360 / 依內容，高度隨內容。
+- **自動更新、安裝形態（單 exe 還是安裝包）、公開發布倉庫**：第 4 階段發版前再問使用者（Windows 系統通知的歸屬、Tauri updater 都受安裝形態影響）。
+
+## 4. 架構
+
+```
+AgentCD/
+├─ Cargo.toml                 workspace：crates/agentcd-core、src-tauri
+├─ crates/agentcd-core/       純邏輯，不依賴 Tauri；全部讀取器與解析、單元測試與樣本
+│  └─ src/{model,paths,process,codex,claude_desktop/{blockfile,simple_cache,body},claude_code,antigravity/{report,server}}.rs
+├─ src-tauri/                 外殼：托盤、三種窗口、排程、設定、通知、開機自啟、單實例、日誌、診斷、外鏈白名單、WebView2 補裝
+├─ src/                       Vue 3 介面：一個 index.html，依窗口 label 渲染 panel / orb / settings
+├─ scripts/                   圖示生成、字型子集化；第三方許可清單的收集腳本排在 P4（首發前必做）
+└─ docs/                      字型來源、第三方組件
+```
+
+資料目錄：Windows `%APPDATA%\AgentCD\`，macOS `~/Library/Application Support/AgentCD/`（`settings.json`、`logs/`）。exe 所在目錄不寫檔。
+
+### 4.1 核心模型（`agentcd-core`）
+
+```rust
+enum SourceId { Codex, Claude, Antigravity }
+enum WindowKind { FiveHour, SevenDay, ModelWeek, Other }
+enum Origin { CodexRollout, ClaudeDesktopCache, ClaudeCodeCache, AgyReport, AgyServer }
+struct QuotaWindow { kind, name: Option<String>, minutes: Option<u32>, used_percent: f64, resets_at_ms: Option<i64> }
+struct Snapshot { source, origin, observed_ms: i64, plan: Option<String>, windows: Vec<QuotaWindow> }
+```
+
+規則照 agent-speed QUOTAS 第 2–5、9.1、9.4 節，摘要如下（細節以它為準，本專案的差異寫在這裡）：
+
+- **視窗種類**：分鐘 290–310 → `FiveHour`；10000–10160 → `SevenDay`；具名的每週 → `ModelWeek`（如 `Fable`）；其餘 `Other`。agy 的群組名當 `name`（`Gemini`、`Claude/GPT`），種類照 bucket 的 `window`。
+- **排序**：沒名字的按長度（短的先），再按廠商順序列具名群組。
+- **重置已過**：`now ≥ resetsAt` 時視為已重置，顯示剩餘 100%、不顯示重置時間，直到有新快照。
+- **agy 的 `reset_time` 是 1970 / 0**：代表這個視窗還沒開始，剩餘照報（通常 1），重置時間為空。
+- **Codex**：只認 `limit_id` 為 `codex`、null 或缺；`primary` / `secondary` 需 `used_percent` 是數字且 `window_minutes > 0`；重置取 `resets_at`（epoch 秒），否則 `resets_in_seconds` + 行時間；`observed_ms` 是行時間；在 `sessions` 與 `archived_sessions` 裡按修改時間從新到舊找，每檔只讀尾端 512 KiB、由後往前找第一筆可用的；`plan_type` 原樣當方案（介面再美化）。
+- **Claude 桌面版快取**：
+  - blockfile（Windows）：掃 `data_1` 的 256 位元組 entry（`key_len` 在 +32、key 在 +96、`data_size[4]` 在 +40、`data_addr[4]` 在 +56），key 的最後一段 URL 必須符合 `https://claude.ai/api/organizations/<uuid>/usage(?…)?`；stream 0 取 `HTTP/1.1 200` 起的 NUL 分隔標頭，stream 1 是 body。CacheAddr：bit31 已初始化、bit28–30 檔案類型（0 外部 `f_%06x`、2/3/4 為 256/1K/4K 區塊檔）、bit16–23 檔號、bit0–15 起始區塊；區塊偏移 = 8192 + 起始 × 區塊大小。
+  - simple cache（macOS）：照 agent-speed QUOTAS 4.2。
+  - body：`content-encoding` 支援 zstd、gzip、br、identity；JSON ≤ 1 MiB；`five_hour` / `seven_day` 的 `utilization` 與 `resets_at`；`limits[]` 裡 `weekly_scoped` 帶 `scope.model.display_name` 的 → `ModelWeek`；`seven_day_opus` / `seven_day_sonnet` 補名稱沒出現過的。`observed_ms` 取 `Date` 標頭。多筆取 `Date` 最新的。
+- **Claude Code 快取**：`$CLAUDE_CONFIG_DIR/.claude.json`，否則 `~/.claude.json`，只讀 `cachedUsageUtilization`（`fetchedAtMs` 是 2000–2100 年的時間、`utilization` 是物件），body 規則同上；檔案 > 64 MiB 不讀。
+- **Claude 兩路合併成一家**：兩路都有時取 `observed_ms` 較新的那份整份用；介面註明來源。
+- **agy 報告**：執行檔依序找 `%LOCALAPPDATA%\agy\bin\agy.exe`（本機實測位置）、`~/.local/bin/agy(.exe)`、PATH 上的 `agy`；先跑 `agy --version`（3 秒、≥ 1.1.11 才繼續，舊版會把斜線命令當提示詞送出、會花額度）；再跑 `agy -p /usage --output-format json --print-timeout 90s`：工作目錄是新建的私有暫存資料夾（跑完刪）、`AGY_CLI_DISABLE_AUTO_UPDATE=true`、標準輸入接空裝置、標準錯誤丟棄、標準輸出上限 1 MiB、100 秒逾時；Windows 用 Job Object 確保子孫行程一起結束，暫存資料夾放擋開瀏覽器的 `open.cmd`、`xdg-open.cmd`（`@exit /b 1`）並設 `BROWSER`；macOS 放 `open`、`xdg-open`（`exit 1`）。輸出要 `status == "SUCCESS"`、`command.name == "usage"`、`command.data.groups[].buckets[]`。
+- **agy 本機伺服器**：daemon 檔的 `pid` 還活著才用；`POST http://127.0.0.1:<httpPort>/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary`，標頭 `Connect-Protocol-Version: 1`、`Content-Type: application/json`、`X-Codeium-Csrf-Token`，body `{"forceRefresh":true}`，2 秒逾時，只連 127.0.0.1、不跟隨轉址。有伺服器就不跑報告。
+- **行程偵測**（只看名稱與路徑，不讀環境變數或記憶體）：`codex`（含桌面版 `Codex.exe` / `Codex.app`）、`claude`、`agy` / `language_server*`（路徑含 antigravity）；自己啟動的 agy 不算。
+
+### 4.2 排程（外殼）
+
+| 來源 | 何時讀 |
+|---|---|
+| Codex | 每 30 秒看最新幾個 rollout 檔的修改時間，有變才解析 |
+| Claude 桌面版 | 每 60 秒看 `data_1` / 快取資料夾修改時間；有變才重掃（記住上次命中的區塊，先看它們）；至少每 10 分鐘全掃一次 |
+| Claude Code | 每 60 秒看 `.claude.json` 修改時間 |
+| agy | 啟動時一次；之後只在「有 agy / Antigravity 行程在跑」時每 5 分鐘一次、面板打開且上次超過 2 分鐘時一次、某個視窗的重置時間剛過時一次、都沒有時每 3 小時保底一次；失敗後等 15 分鐘；同時只跑一個（`src-tauri/src/app/agy_schedule.rs`） |
+
+手動「重新整理」：Codex / Claude 立即重讀；agy 立即跑一次（若距上次 < 30 秒則略過）。
+
+### 4.3 前後端契約（JSON 一律 camelCase）
+
+```ts
+type SourceId = 'codex' | 'claude' | 'antigravity';
+type WindowKind = 'fiveHour' | 'sevenDay' | 'modelWeek' | 'other';
+interface QuotaWindow { kind: WindowKind; name: string | null; minutes: number | null; usedPercent: number; resetsAtMs: number | null }
+interface SourceState {
+  id: SourceId;
+  enabled: boolean;
+  status: 'ok' | 'loading' | 'notInstalled' | 'noData' | 'error';
+  running: boolean;
+  refreshing: boolean;
+  plan: string | null;            // 已美化：Codex `prolite`→'Pro 5x'；Claude `claude_max`＋`organizationRateLimitTier` 的 `default_claude_max_20x`→'Ultra'（2026-10 由 Max 20x 改名）、其餘 'Max'；Antigravity 照本機伺服器 `userTier.name` 原樣（'Google AI Pro'），只在 IDE 開著時問得到，本次執行期間記住最後一次；沒有就 null
+  origin: 'codexRollout' | 'claudeDesktopCache' | 'claudeCodeCache' | 'agyReport' | 'agyServer' | null;
+  observedMs: number | null;
+  error: { kind: 'app' | 'environment' | 'unknown'; code: string } | null;
+  windows: QuotaWindow[];         // 已排序；重置已過的由前端依 now 判斷
+}
+interface AppState { sources: SourceState[]; updatedMs: number }   // 順序固定 codex、claude、antigravity
+interface Settings {
+  schemaVersion: 1;
+  appearance: 'system' | 'light' | 'dark';
+  language: 'system' | 'zh-CN' | 'en';
+  launchAtLogin: boolean;
+  orbVisible: boolean;
+  taskbarVisible: boolean;        // Windows 工作列讀數
+  resetStyle: 'weekday' | 'date';   // 一天以外的重置時間寫法
+  sources: Record<SourceId, boolean>;
+  notifyReset: boolean;
+  notifyLow: boolean;
+  lowThreshold: 10 | 20 | 30;     // 剩餘百分比
+}
+```
+
+命令（Tauri `invoke`）：`state_get`、`refresh(source?)`、`settings_get`、`settings_patch(patch)`、`window_show(target: 'panel'|'settings', page?: 'general'|'sources'|'about')`、`panel_hide`、`panel_fit(height)`、`orb_fit(width,height)`、`orb_menu`、`external_open(id)`、`logs_open`、`diagnostics_save(note)`、`diagnostics_reveal`、`data_reset`、`app_info`、`app_quit`。
+事件：`agentcd://state`（`AppState`）、`agentcd://settings`（`Settings`）、`agentcd://navigate`（`{ page }`）、`agentcd://panel-shown`。
+外鏈白名單 id：`douyin`、`bilibili`、`xiaohongshu`、`issues`（`https://github.com/HikAr131/AgentCD/issues`）、`repo`、`agent-speed`（其他產品的 id 隨決策表拿掉）。
+
+## 5. 介面
+
+這一屏在回答什麼：**三家各還剩多少、什麼時候恢復。**
+
+- **托盤 / 選單列**：Windows 托盤圖示是動態畫的額度環（三家中最吃緊的那個視窗的剩餘），剩 ≤ 門檻時環變琥珀、用完時只剩灰環；依工作列深淺選白或黑。macOS 用模板圖示，標題文字顯示最低剩餘（如 `12%`）。提示文字列三家各一行。左鍵開關面板，右鍵選單「打開面板 / 顯示懸浮窗 / 設定… / 退出 AgentCD」。
+- **面板**（浮層）：寬 360，高隨內容（上限 560，超出捲動），貼托盤彈出、失焦收起。上：「AgentCD」+ 重新整理；中：每家一段（名稱 + 方案小標 + 每個視窗一行：標籤、剩餘條、剩餘百分比、重置時間），段與段用細分隔線，不畫卡；下：「懸浮窗」開關膠囊、設定、退出。
+- **工作列讀數**（Windows，使用者 2026-11-27 要求、參考 agent-speed）：嵌在工作列裡、通知區左邊 4 px 的分層子視窗（`src-tauri/src/app/taskbar/`），每家一組「圓環＋剩餘百分比＋名稱／重置時間」，文字顏色跟工作列深淺；點一下開關面板（點擊不讓工作列搶焦點，免得面板先收起又打開），右鍵快捷選單；嵌不進去時改成浮在工作列上的置頂小窗；每 2 秒自我校正位置並檢查工作列深淺（托盤圖示一起換色）、避開其他程式放在工作列上的視窗（寬過工作列一半的當成覆蓋層不避）、左端不伸進工作列起點那四分之一；直立工作列暫不顯示；不支援拖動（之後再做）。設定「在任务栏显示额度」可關。macOS 沒有工作列，選單列項目即對應。
+- **重置時間格式**（使用者 2026-11-27 要求）：設定「重置时间」二選一——星期（`周五`，預設；第七天起改寫日期，免得和今天同名）、日期（一律寫具體日期 `1月10日` / `Jan 10`）；一天以內一律 `42m` / `3h`。面板、膠囊、工作列、托盤提示與通知一起套用。
+- **懸浮膠囊**（浮層，可拖、置頂、記位置）：每家一個額度環（剩餘、環內百分比），下面家名與短重置時間（`42m`、`3h`、`周五`）；用完時環內改倒數。點一下開面板，右鍵原生選單。
+- **設定窗** 720 × 480：自繪標題列；側欄「通用 / 额度来源 / 关于」，最下面固定「反馈问题」；外觀三段控件只放這裡。
+- **關於頁**：版本與「日誌與診斷」、作者平台（不帶標題，只有一句邀請提建議的說明，見決策表）、免責聲明；不放咖啡與其他產品入口（決策表）。免責聲明裁成本工具自己的 3–6 條，「軟件性質」照 MIT 開源寫（不寫禁止轉售，與 MIT 衝突）；第三方組件列 Tauri、Vue、Lucide、資源圓體、agent-speed（規格參考）等。
+- **文案**：Apple 中文介面用詞；百分比 `83%`；重置長格式「42 分钟后重置」「3 小时 12 分钟后重置」「周五 09:00 重置」（第七天起同一星期幾改寫日期 `12月4日 09:00`；設定選「日期」時一律寫日期）；英文時鐘照面板用 12 小時制（`5:30 PM`），通知與面板一致；資料超過 1 小時加「N 小时前的数据」。
+
+## 6. 設計 token
+
+骨架照 Hikari 設計系統的 tokens（不在本倉庫）；強調色取 logo 靛藍。狀態色：不足用 warning 族（琥珀），錯誤用 danger 族；成功不另用綠。實測對比度由 `tests/frontend/contrast.test.ts` 釘住：
+
+| | 淺色 | 深色 |
+|---|---|---|
+| 強調色 | `#4F5BD5`（面板底 5.13、白底 5.54） | `#8B95FF`（面板底 5.64） |
+| 淡底上的強調文字 | `#3F49C0` | `#A9B0FF` |
+| 主按鈕 / 開關底（白字） | `#4F5BD5` | `#5763DB`（`#8B95FF` 上白字只有 2.68） |
+| 次要文字 | `#67676C` | 設計系統原值 |
+| 琥珀填色 | `#AD6E00` | 設計系統原值 |
+
+## 7. 階段與退出標準
+
+| 階段 | 內容 | 退出標準（要實跑） |
+|---|---|---|
+| P0 | 倉庫、PLAN、CLAUDE.md、骨架、私有倉庫 | `cargo check --workspace`、`npm run build` 通過；推上 `HikAr131/AgentCD`，`rev-list` 為 `0 0` |
+| P1 | `agentcd-core` 全部讀取器 + 測試 + 讀數範例 | `cargo test -p agentcd-core` 全過（含空資料夾、壞檔、超大檔、重置已過、1970 重置、未知欄位、0 分鐘視窗、多筆取新）；`cargo run -p agentcd-core --example dump` 在本機印出三家真實額度 |
+| P2 | 外殼 + 介面 | 托盤、面板、膠囊、設定三頁可用；深淺兩套截圖；單實例、無瀏覽器右鍵、F5 / Ctrl+R / Ctrl+P / 縮放無反應；預設與最小尺寸不截字 |
+| P3 | 通知、開機自啟、回饋與診斷包、關於頁、WebView2 補裝、日誌 | 單元測試；開機自啟在 Win10 / Win11 測試 VM 實測；通知實測 |
+| P4（要授權） | 第三方許可清單收集腳本（照 HikariTimer `scripts/build-notices.mjs`，cargo + npm 依賴逐個列進免責聲明與 `LICENSES/`）、GitHub Actions 雙平台建置、更新、公開倉庫、README、首發 | 逐次問使用者；許可清單與 exe 匯入表檢查在首發前必過（2026-11-27 實測：沒有 `VCRUNTIME*`／`MSVCP*`；有 `api-ms-win-crt-*`，來自 webview2-com-sys 0.39 連進的微軟 `WebView2LoaderStatic.lib`，是 Windows 10 起系統自帶的 UCRT，不需另裝執行庫） |
+
+## 8. 風險
+
+- **三個來源都是各家未公開的本機格式**：任何一家更新都可能讓讀取失效。所有檢查都嚴格，讀不到就顯示「讀不到」，絕不顯示錯的數字；樣本釘住目前觀察到的格式。
+- **Claude 桌面版只在前景使用時才刷新快取**：背景放著時資料會舊，介面要誠實標出資料時間。
+- **agy 報告每跑一次約 8 秒、160 MB 暫態記憶體**：只在需要時跑（4.2）。
+- **macOS 這台無法建置與實測**：macOS 路徑全標「未驗證」，靠 CI 編譯，發版前請有 Mac 的人實測。
