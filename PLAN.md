@@ -176,6 +176,7 @@ interface UpdateStatus {
 
 命令：`update_status()`、`update_check()`（手動，async）、`update_install()`（async；Windows 成功時本行程直接退出，失敗或取消回傳狀態；macOS 打開發布頁後回傳）、`update_cancel(): boolean`、`update_fit(height)`（更新視窗依內容調高）、`window_show(target: 'update')`。事件：`agentcd://update`（`UpdateStatus`）。`Settings` 加唯讀欄位 `promptedVersion: string | null`（不接受 patch）。
 更新視窗：label `update`、`index.html?view=update`、無邊框自繪、不可縮放、置於主螢幕工作區正中、出現在工作列；關閉或 Esc 等於「稍后再说」，進行中不響應 Esc。
+自動彈出的更新視窗不搶焦點（`windows::show_update(app, false)`）：從背景要焦點會被 Windows 拒絕（工作列按鈕閃爍），WebView2 頁面接著吞掉視窗上的第一下點擊（測試 VM 實錄：頁面連 pointerdown 都沒收到）。改成不要焦點後，Win11 / Win10 VM 單擊成功 5 / 6 次（改前 0 / 2），第二下一定有效；使用者在關於頁手動檢查時照常要焦點、沒有這個問題。剩下的偶發吞點擊是已知問題，之後再查（2026-11-28）。
 錯誤文案照三類：`network` / `download` 是環境問題（給一個能做的檢查：網路或代理）、`replace` 是環境問題（檔案所在資料夾是否唯讀或被占用）、`manifest` / `signature` / `verify` 說明「已停止更新，沒有改動任何檔案」、`unknown` 給「反馈问题…」。
 
 ## 5. 介面
@@ -211,7 +212,7 @@ interface UpdateStatus {
 | P1 | `agentcd-core` 全部讀取器 + 測試 + 讀數範例 | `cargo test -p agentcd-core` 全過（含空資料夾、壞檔、超大檔、重置已過、1970 重置、未知欄位、0 分鐘視窗、多筆取新）；`cargo run -p agentcd-core --example dump` 在本機印出三家真實額度 |
 | P2 | 外殼 + 介面 | 托盤、面板、膠囊、設定三頁可用；深淺兩套截圖；單實例、無瀏覽器右鍵、F5 / Ctrl+R / Ctrl+P / 縮放無反應；預設與最小尺寸不截字 |
 | P3 | 通知、開機自啟、回饋與診斷包、關於頁、WebView2 補裝、日誌 | 單元測試；開機自啟在 Win10 / Win11 測試 VM 實測；通知實測 |
-| P4（要授權） | 第三方許可清單收集腳本（照 HikariTimer `scripts/build-notices.mjs`，cargo + npm 依賴逐個列進免責聲明與 `LICENSES/`）、GitHub Actions 雙平台建置、更新、公開倉庫、README、首發 | 逐次問使用者；許可清單與 exe 匯入表檢查在首發前必過（2026-11-27 實測：沒有 `VCRUNTIME*`／`MSVCP*`；有 `api-ms-win-crt-*`，來自 webview2-com-sys 0.39 連進的微軟 `WebView2LoaderStatic.lib`，是 Windows 10 起系統自帶的 UCRT，不需另裝執行庫） |
+| P4（要授權；2026-11-28 發布 v0.0.1） | 第三方許可清單收集腳本（照 HikariTimer `scripts/build-notices.mjs`，cargo + npm 依賴逐個列進免責聲明與 `LICENSES/`）、GitHub Actions 雙平台建置、更新、公開倉庫、README、首發 | 逐次問使用者；許可清單與 exe 匯入表檢查在首發前必過（2026-11-27 實測：沒有 `VCRUNTIME*`／`MSVCP*`；有 `api-ms-win-crt-*`，來自 webview2-com-sys 0.39 連進的微軟 `WebView2LoaderStatic.lib`，是 Windows 10 起系統自帶的 UCRT，不需另裝執行庫） |
 
 ## 8. 風險
 
