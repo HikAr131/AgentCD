@@ -29,12 +29,14 @@ fn period(window: &QuotaWindow) -> Option<i64> {
     window.resets_at_ms.map(|ms| ms / 60_000)
 }
 
-/// Whole remaining percent, the panel's rule: anything left but under 1% shows as 1%, so `0%`
-/// always means used up.
+/// Whole remaining percent, following the panel's rule for partly used quotas near 0% or 100%.
 pub fn remaining_percent(window: &QuotaWindow) -> u32 {
     let remaining = (100.0 - window.used_percent).clamp(0.0, 100.0);
     if remaining > 0.0 && remaining < 1.0 {
         return 1;
+    }
+    if remaining > 99.0 && remaining < 100.0 {
+        return 99;
     }
     remaining.round() as u32
 }
@@ -135,6 +137,13 @@ mod tests {
             minutes: Some(10080),
             used_percent: used,
             resets_at_ms,
+        }
+    }
+
+    #[test]
+    fn only_exactly_full_or_empty_quota_uses_that_percentage() {
+        for (used, expected) in [(0.0, 100), (0.2, 99), (99.8, 1), (100.0, 0)] {
+            assert_eq!(remaining_percent(&weekly(used, None)), expected);
         }
     }
 

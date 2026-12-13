@@ -3,7 +3,7 @@
 //! after a window resets — and backs off after a failure.
 use std::time::Duration;
 
-const MANUAL_GAP: Duration = Duration::from_secs(30);
+const REPORT_GAP: Duration = Duration::from_secs(30);
 const PANEL_GAP: Duration = Duration::from_secs(120);
 const RUNNING_GAP: Duration = Duration::from_secs(300);
 const IDLE_GAP: Duration = Duration::from_secs(3 * 3600);
@@ -12,6 +12,7 @@ const FAILURE_GAP: Duration = Duration::from_secs(900);
 #[derive(Debug, Default, Clone)]
 pub struct AgySchedule {
     last_run_ms: Option<i64>,
+    last_report_ms: Option<i64>,
     last_failed: bool,
     /// Reset times of the windows in the last successful report.
     resets: Vec<i64>,
@@ -31,13 +32,13 @@ fn elapsed(since: i64, now: i64) -> Duration {
 
 impl AgySchedule {
     pub fn due(&self, trigger: Trigger) -> bool {
+        if trigger.forced {
+            return true;
+        }
         let Some(last) = self.last_run_ms else {
             return true;
         };
         let since = elapsed(last, trigger.now_ms);
-        if trigger.forced {
-            return since >= MANUAL_GAP;
-        }
         if self.last_failed {
             return since >= FAILURE_GAP;
         }
@@ -49,6 +50,15 @@ impl AgySchedule {
             || (trigger.panel_opened && since >= PANEL_GAP)
             || (trigger.running && since >= RUNNING_GAP)
             || since >= IDLE_GAP
+    }
+
+    pub fn report_due(&self, now_ms: i64) -> bool {
+        self.last_report_ms
+            .is_none_or(|last| elapsed(last, now_ms) >= REPORT_GAP)
+    }
+
+    pub fn record_report(&mut self, now_ms: i64) {
+        self.last_report_ms = Some(now_ms);
     }
 
     pub fn record(&mut self, now_ms: i64, success: bool, resets: Vec<i64>) {
@@ -97,7 +107,7 @@ mod tests {
     }
 
     #[test]
-    fn panel_and_manual_gaps() {
+    fn panel_gap_and_manual_server_refresh() {
         let mut schedule = AgySchedule::default();
         schedule.record(T0, true, vec![]);
         assert!(!schedule.due(Trigger {
@@ -108,14 +118,21 @@ mod tests {
             panel_opened: true,
             ..at(T0 + 121_000)
         }));
-        assert!(!schedule.due(Trigger {
+        assert!(schedule.due(Trigger {
             forced: true,
             ..at(T0 + 10_000)
         }));
-        assert!(schedule.due(Trigger {
-            forced: true,
-            ..at(T0 + 31_000)
-        }));
+    }
+
+    #[test]
+    fn only_the_cli_report_has_a_thirty_second_cooldown() {
+        let mut schedule = AgySchedule::default();
+        schedule.record(T0, true, vec![]);
+        assert!(schedule.report_due(T0 + 1_000));
+
+        schedule.record_report(T0 + 2_000);
+        assert!(!schedule.report_due(T0 + 31_999));
+        assert!(schedule.report_due(T0 + 32_000));
     }
 
     #[test]

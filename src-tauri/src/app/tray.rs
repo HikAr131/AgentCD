@@ -23,9 +23,15 @@ pub fn tightest(source: &SourceState, now_ms: i64) -> Option<&QuotaWindow> {
     if !source.enabled || source.status != Status::Ok {
         return None;
     }
-    source
-        .windows
-        .iter()
+    tightest_window(&source.windows, now_ms)
+}
+
+pub(super) fn tightest_window<'a>(
+    windows: impl IntoIterator<Item = &'a QuotaWindow>,
+    now_ms: i64,
+) -> Option<&'a QuotaWindow> {
+    windows
+        .into_iter()
         .filter(|window| window.resets_at_ms.is_none_or(|at| at > now_ms))
         .max_by(|a, b| a.used_percent.total_cmp(&b.used_percent))
 }

@@ -240,8 +240,19 @@ impl SourceReader for Antigravity {
         // A server that answers without any window gives nothing to show: ask agy itself.
         let result = match server {
             Ok(Some(snapshot)) if !snapshot.windows.is_empty() => Ok(snapshot),
+            _ if !self
+                .schedule
+                .report_due(chrono::Utc::now().timestamp_millis()) =>
+            {
+                return Outcome::Unchanged;
+            }
             _ => match self.runner() {
-                Some(runner) => runner.run(),
+                Some(runner) => {
+                    let result = runner.run();
+                    self.schedule
+                        .record_report(chrono::Utc::now().timestamp_millis());
+                    result
+                }
                 None => Err(ReadError::NotInstalled),
             },
         };

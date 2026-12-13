@@ -13,11 +13,13 @@ pub use layout::widget_rect;
 use crate::app::{
     i18n::{self, Lang},
     monitor::{AppState, Status},
+    notify::remaining_percent,
     placement::Rect,
     settings::ResetStyle,
-    tray::{self, source_remaining, tightest},
+    tray::{self, tightest_window},
     tray_render::Tone,
 };
+use agentcd_core::{QuotaWindow, SourceId};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Item {
@@ -51,8 +53,16 @@ pub enum Event {
     ThemeChanged,
 }
 
+fn is_gemini(window: &QuotaWindow) -> bool {
+    window
+        .name
+        .as_deref()
+        .and_then(|name| name.split_whitespace().next())
+        .is_some_and(|model| model.eq_ignore_ascii_case("Gemini"))
+}
+
 /// The readout for the current state: every enabled agent that has values (an agent that is not
-/// installed or has nothing yet would only take room).
+/// installed or has nothing yet would only take room). Antigravity summarizes its Gemini quota.
 pub fn model(
     state: &AppState,
     enabled: bool,
@@ -64,31 +74,38 @@ pub fn model(
     let mut items = Vec::new();
     let mut spoken = Vec::new();
     for source in state.sources.iter().filter(|source| source.enabled) {
-        if source.status != Status::Ok || source.windows.is_empty() {
+        if source.status != Status::Ok {
             continue;
         }
-        let remaining = source_remaining(source, now_ms);
-        let window = tightest(source, now_ms);
+        let mut windows = source
+            .windows
+            .iter()
+            .filter(|window| source.id != SourceId::Antigravity || is_gemini(window))
+            .peekable();
+        if windows.peek().is_none() {
+            continue;
+        }
+        let window = tightest_window(windows, now_ms);
+        let remaining = window.map_or(100, remaining_percent);
         let reset = window
             .and_then(|window| window.resets_at_ms)
             .map(|at| i18n::reset_short(lang, style, at, now_ms))
             .unwrap_or_default();
         let tone = match remaining {
-            None => Tone::Unknown,
-            Some(0) => Tone::Empty,
-            Some(value) if value <= threshold => Tone::Low,
-            Some(_) => Tone::Normal,
+            0 => Tone::Empty,
+            value if value <= threshold => Tone::Low,
+            _ => Tone::Normal,
         };
         spoken.push(i18n::tooltip_line(
             lang,
             source.id,
-            remaining.map(|percent| (percent, (!reset.is_empty()).then(|| reset.clone()))),
+            Some((remaining, (!reset.is_empty()).then(|| reset.clone()))),
         ));
         items.push(Item {
             name: i18n::source_name(source.id).to_string(),
-            value: remaining.map_or_else(|| "–".to_string(), |value| format!("{value}%")),
+            value: format!("{remaining}%"),
             reset,
-            fraction: remaining.map(|value| f64::from(value) / 100.0),
+            fraction: Some(f64::from(remaining) / 100.0),
             tone,
         });
     }
@@ -178,7 +195,7 @@ impl Taskbar {
 mod tests {
     use super::*;
     use crate::app::monitor::SourceState;
-    use agentcd_core::{QuotaWindow, SourceId, WindowKind};
+    use agentcd_core::WindowKind;
 
     fn source(id: SourceId, status: Status, used: Option<f64>) -> SourceState {
         SourceState {
@@ -207,11 +224,13 @@ mod tests {
 
     #[test]
     fn items_follow_the_sources_that_have_values() {
+        let mut antigravity = source(SourceId::Antigravity, Status::Ok, Some(90.0));
+        antigravity.windows[0].name = Some("Gemini Argon".into());
         let state = AppState {
             sources: vec![
                 source(SourceId::Codex, Status::Ok, Some(61.0)),
                 source(SourceId::Claude, Status::NotInstalled, None),
-                source(SourceId::Antigravity, Status::Ok, Some(90.0)),
+                antigravity,
             ],
             updated_ms: 0,
         };
@@ -222,6 +241,59 @@ mod tests {
         assert_eq!(model.items[0].tone, Tone::Normal);
         assert_eq!(model.items[1].tone, Tone::Low);
         assert!(model.accessible.starts_with("AgentCD: Codex"));
+    }
+
+    #[test]
+    fn antigravity_uses_gemini_for_both_remaining_and_reset() {
+        let mut antigravity = source(SourceId::Antigravity, Status::Ok, Some(81.6));
+        antigravity.windows[0].name = Some("Claude/GPT".into());
+        antigravity.windows[0].resets_at_ms = Some(36_000_000);
+        antigravity.windows.extend([
+            QuotaWindow {
+                kind: WindowKind::FiveHour,
+                name: Some("Gemini".into()),
+                minutes: Some(300),
+                used_percent: 21.51,
+                resets_at_ms: Some(7_200_000),
+            },
+            QuotaWindow {
+                kind: WindowKind::SevenDay,
+                name: Some("Gemini".into()),
+                minutes: Some(10_080),
+                used_percent: 19.3,
+                resets_at_ms: Some(25_200_000),
+            },
+        ]);
+        let state = AppState {
+            sources: vec![antigravity],
+            updated_ms: 0,
+        };
+
+        let before = model(&state, true, 20, Lang::En, ResetStyle::Weekday, 0);
+        assert_eq!(before.items[0].value, "78%");
+        assert_eq!(before.items[0].reset, "2h");
+        assert_eq!(before.items[0].tone, Tone::Normal);
+
+        let after = model(&state, true, 20, Lang::En, ResetStyle::Weekday, 7_200_000);
+        assert_eq!(after.items[0].value, "81%");
+        assert_eq!(after.items[0].reset, "5h");
+
+        let reset = model(&state, true, 20, Lang::En, ResetStyle::Weekday, 25_200_000);
+        assert_eq!(reset.items[0].value, "100%");
+        assert!(reset.items[0].reset.is_empty());
+    }
+
+    #[test]
+    fn antigravity_without_gemini_does_not_show_another_models_quota() {
+        let mut antigravity = source(SourceId::Antigravity, Status::Ok, Some(81.6));
+        antigravity.windows[0].name = Some("Claude/GPT".into());
+        let state = AppState {
+            sources: vec![antigravity],
+            updated_ms: 0,
+        };
+        assert!(model(&state, true, 20, Lang::En, ResetStyle::Weekday, 0)
+            .items
+            .is_empty());
     }
 
     #[test]
