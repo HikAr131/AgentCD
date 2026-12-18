@@ -56,6 +56,10 @@ pub struct QuotaWindow {
     pub used_percent: f64,
     /// Epoch milliseconds; `None` when unknown or when the window has not started.
     pub resets_at_ms: Option<i64>,
+    /// The reset was projected from an earlier one rather than read (Claude's weekly window
+    /// when Desktop's history gives none, PLAN 4.1). Omitted from JSON when `false`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub reset_estimated: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

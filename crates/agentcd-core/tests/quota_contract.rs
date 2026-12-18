@@ -25,6 +25,7 @@ fn analytics_match_dashboard_fixture() {
         minutes: Some(300),
         used_percent: case["window"]["usedPercent"].as_f64().unwrap(),
         resets_at_ms: case["window"]["resetsAtMs"].as_i64(),
+        reset_estimated: false,
     };
     let mut current = Insight::current(SourceId::Codex, 0, &window, Some(now), now, None);
     let used = case["used"].as_array().unwrap();

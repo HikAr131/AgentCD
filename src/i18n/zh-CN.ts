@@ -38,6 +38,7 @@ export const zhCN = {
     inHoursMinutes: "{h} 小时 {m} 分钟后重置",
     atWeekday: "{day} {time} 重置",
     atDate: "{date} {time} 重置",
+    estimated: "预计{text}",
     shortMinutes: "{n}m",
     shortHours: "{n}h",
     date: "{monthName}{day}日",

@@ -24,6 +24,7 @@ fn source(now: i64, used: f64) -> SourceState {
             minutes: Some(10080),
             used_percent: used,
             resets_at_ms: Some(T + 3_600_000),
+            reset_estimated: false,
         }],
     }
 }

@@ -10,8 +10,8 @@
 //! | [`model`] | shared types (UI contract, PLAN 4.3) | [`Snapshot`], [`QuotaWindow`], [`sort_windows`] |
 //! | [`paths`] | default locations per platform | [`Paths::detect`], [`paths::find_agy`] |
 //! | [`codex`] | `~/.codex` rollouts | [`CodexReader::read`], [`codex::read`], [`codex::fingerprint`] |
-//! | [`claude_desktop`] | Claude Desktop's HTTP cache and local plan history | [`ClaudeDesktopReader::read`], `fingerprint` |
-//! | [`claude_code`] | `.claude.json` `cachedUsageUtilization` | [`ClaudeCodeReader::read`], [`claude_code::plan_hint`] |
+//! | [`claude_desktop`] | Claude Desktop's HTTP cache and local plan history | [`ClaudeDesktopReader::read`], `fingerprint`, `set_weekly_anchor` |
+//! | [`claude_code`] | `.claude.json` `cachedUsageUtilization` | [`ClaudeCodeReader::read`], `weekly_anchor`, [`claude_code::plan_hint`] |
 //! | [`antigravity`] | loopback server, else agy's `/usage` report | [`antigravity::read_server`], [`AgyRunner::run`] |
 //! | [`process`] | running agents by executable name | [`process::running_agents`] |
 //! | [`plan`] | plan display names | [`plan::display_plan`] |
@@ -62,6 +62,7 @@ pub mod time;
 
 pub use antigravity::{AgyRunner, OwnPids};
 pub use claude_code::ClaudeCodeReader;
+pub use claude_desktop::cadence::WeeklyAnchor;
 pub use claude_desktop::{Backend, CacheFingerprint, ClaudeDesktopReader, ScanMode};
 pub use codex::CodexReader;
 pub use error::{ErrorKind, ReadError, ReadResult};

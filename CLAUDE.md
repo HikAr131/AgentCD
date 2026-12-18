@@ -14,7 +14,7 @@
 - 只讀各家 agent 自己留在本機的記錄與快取，或執行 agent 自己的官方命令（agy `/usage`）。**不讀、不存、不轉送任何帳號憑證（登入 token、refresh token、API key、cookie）**，不打廠商的用量 API，不刷新任何 token。
 - 唯一例外是本機行程之間的 CSRF 權杖：Antigravity 本機伺服器的 daemon 檔裡的 `csrfToken`（不是帳號憑證，只能向這台電腦上那個行程發請求），只在記憶體裡用於同一次讀取對 `127.0.0.1` 的請求（額度摘要 `RetrieveUserQuotaSummary`，以及只為取方案名稱的 `GetUserStatus`），不寫出、不記錄、不送往別處（PLAN 4.1）。`GetUserStatus` 的回應只取 `userStatus.userTier.name`（「Google AI Pro」；使用者 2026-11-27 要求顯示 Antigravity 的方案），額度摘要不存在（404）時另取 `userStatus.cascadeModelConfigData` 當額度來源；同一份回應裡的姓名、email、頭像網址一律不解析、不保留（用只含這兩個欄位的型別反序列化）。
 - 讀到的帳號 id、email 不寫進日誌、不顯示、不送出。
-- 格式對不上就當「讀不到」，絕不顯示猜出來的數字。
+- 格式對不上就當「讀不到」，絕不顯示猜出來的數字。唯一例外：Claude 帳號整體的每週重設時間，可照 PLAN 4.1「Claude 每週重設的推算」從真實讀過的重設時間按週推算，並且要桌面版用量記錄核對得上；介面一律標「預計」（使用者 2026-12-18 同意）。
 
 ## 對外動作（權限全開時也必須先問）
 

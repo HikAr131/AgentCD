@@ -123,6 +123,7 @@ fn window(
         minutes: (kind != WindowKind::Other).then_some(kind.canonical_minutes(0)),
         used_percent: used,
         resets_at_ms,
+        reset_estimated: false,
     })
 }
 

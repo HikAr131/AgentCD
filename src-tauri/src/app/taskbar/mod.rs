@@ -214,6 +214,7 @@ mod tests {
                         minutes: Some(10080),
                         used_percent: used,
                         resets_at_ms: Some(10_000_000),
+                        reset_estimated: false,
                     }]
                 })
                 .unwrap_or_default(),
@@ -253,6 +254,7 @@ mod tests {
                 minutes: Some(300),
                 used_percent: 21.51,
                 resets_at_ms: Some(7_200_001),
+                reset_estimated: false,
             },
             QuotaWindow {
                 kind: WindowKind::SevenDay,
@@ -260,6 +262,7 @@ mod tests {
                 minutes: Some(10_080),
                 used_percent: 19.3,
                 resets_at_ms: Some(25_200_001),
+                reset_estimated: false,
             },
         ]);
         let mut state = AppState {

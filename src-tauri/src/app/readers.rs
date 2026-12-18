@@ -7,7 +7,7 @@ use crate::app::{
 use agentcd_core::{
     antigravity, claude_code, plan, process, CacheFingerprint, ClaudeCodeReader,
     ClaudeDesktopReader, CodexReader, OwnPids, Paths, ReadError, ReadResult, ScanMode, Snapshot,
-    SourceId,
+    SourceId, WeeklyAnchor,
 };
 use std::time::{Duration, Instant};
 
@@ -76,6 +76,8 @@ struct Claude {
     desktop: Option<ClaudeDesktopReader>,
     code: Option<ClaudeCodeReader>,
     last_fingerprint: Option<CacheFingerprint>,
+    /// The Claude Code anchor the last Desktop read used.
+    last_anchor: Option<WeeklyAnchor>,
     last_full: Option<Instant>,
     last_desktop: Option<ReadResult<Snapshot>>,
     /// The last values Desktop's cache gave, kept through a failed read so that an older
@@ -121,12 +123,15 @@ impl Claude {
     }
 
     fn read_desktop(&mut self, forced: bool) -> Option<ReadResult<Snapshot>> {
+        let anchor = self.code.as_ref().and_then(ClaudeCodeReader::weekly_anchor);
         let reader = self.desktop.as_mut()?;
+        reader.set_weekly_anchor(anchor);
         let fingerprint = reader.fingerprint();
         let full_due = self
             .last_full
             .is_none_or(|at| at.elapsed() >= CLAUDE_FULL_SCAN);
-        let changed = fingerprint != self.last_fingerprint;
+        let changed = fingerprint != self.last_fingerprint || anchor != self.last_anchor;
+        self.last_anchor = anchor;
         if !(forced || full_due || changed) && self.last_desktop.is_some() {
             return self.last_desktop.clone();
         }
@@ -222,13 +227,11 @@ impl SourceReader for Claude {
         CLAUDE_TICK
     }
     fn poll(&mut self, context: PollContext) -> Outcome {
+        // Claude Code first: its weekly reset anchors Desktop's plan history.
+        let code = self.code.as_mut().map(|reader| reader.read(context.forced));
         let mut retained = None;
         let desktop = self.desktop_for_round(context, &mut retained);
-        let code = self.code.as_mut().map(|reader| {
-            reader
-                .read(context.forced)
-                .and_then(|s| current_claude(s, context.now_ms))
-        });
+        let code = code.map(|result| result.and_then(|s| current_claude(s, context.now_ms)));
         let hint = self.plan_hint();
         let mut result = outcome(SourceId::Claude, newer(desktop, code), hint);
         if let Outcome::Found {
@@ -444,6 +447,66 @@ mod tests {
     }
 
     #[test]
+    fn an_old_cli_reset_gives_desktop_history_its_weekly_reset() {
+        const H: i64 = 3_600_000;
+        const WEEK: i64 = 7 * 24 * H;
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = tmp.path().join("Cache/Cache_Data");
+        let code = tmp.path().join(".claude.json");
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        let reset = now_ms - 10 * WEEK - 5 * H;
+        let write_cli = |org: &str| {
+            let iso = chrono::DateTime::from_timestamp_millis(reset)
+                .unwrap()
+                .to_rfc3339();
+            let cli = serde_json::json!({
+                "oauthAccount": {"organizationUuid": org},
+                "cachedUsageUtilization": {"fetchedAtMs": reset - 2 * 24 * H,
+                    "utilization": {"seven_day": {"utilization": 50, "resets_at": iso}}}
+            });
+            std::fs::write(&code, cli.to_string()).unwrap();
+        };
+        write_cli("org-x");
+        let sample = serde_json::json!({"version":2,"samples":[
+            {"t":reset + 9 * WEEK - H, "org":"org-x", "u":{"sd":90}},
+            {"t":reset + 9 * WEEK + 2 * H, "org":"org-x", "u":{"sd":0}},
+            {"t":now_ms - 100, "org":"org-x", "u":{"sd":3}}
+        ]});
+        std::fs::write(
+            tmp.path().join("plan-usage-history.json"),
+            sample.to_string(),
+        )
+        .unwrap();
+        let mut reader = Claude {
+            desktop: Some(ClaudeDesktopReader::new(cache)),
+            code: Some(ClaudeCodeReader::new(&code)),
+            ..Claude::default()
+        };
+        let context = PollContext {
+            now_ms,
+            forced: false,
+            panel_opened: false,
+            running: true,
+        };
+        let weekly = |result: Outcome| match result {
+            Outcome::Found { windows, .. } => (windows[0].resets_at_ms, windows[0].reset_estimated),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(
+            weekly(reader.poll(context)),
+            (Some(reset + 11 * WEEK), true)
+        );
+        // Desktop's files are unchanged: the new anchor alone must trigger a re-read.
+        write_cli("other-org");
+        assert_eq!(weekly(reader.poll(context)), (None, false));
+        write_cli("org-x");
+        assert_eq!(
+            weekly(reader.poll(context)),
+            (Some(reset + 11 * WEEK), true)
+        );
+    }
+
+    #[test]
     fn windows_age_out_individually_even_without_a_reset_time() {
         let tmp = tempfile::tempdir().unwrap();
         let cache = tmp.path().join("Cache/Cache_Data");
@@ -517,6 +580,7 @@ mod tests {
             minutes: Some(10080),
             used_percent: 5.0,
             resets_at_ms: None,
+            reset_estimated: false,
         };
         desktop.windows.push(window.clone());
         window.resets_at_ms = Some(86400000);

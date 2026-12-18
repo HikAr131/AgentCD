@@ -228,6 +228,7 @@ fn parse_window(value: &Value, observed_ms: i64) -> Option<QuotaWindow> {
         minutes: Some(kind.canonical_minutes(minutes)),
         used_percent: used,
         resets_at_ms,
+        reset_estimated: false,
     })
 }
 

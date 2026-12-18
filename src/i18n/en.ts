@@ -37,6 +37,7 @@ export const en: Messages = {
     inHoursMinutes: "Resets in {h} h {m} min",
     atWeekday: "Resets {day} {time}",
     atDate: "Resets {date} {time}",
+    estimated: "{text} (est.)",
     shortMinutes: "{n}m",
     shortHours: "{n}h",
     date: "{monthName} {day}",

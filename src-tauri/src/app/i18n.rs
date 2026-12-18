@@ -227,6 +227,32 @@ pub fn reset_long(lang: Lang, style: ResetStyle, resets_at_ms: i64, now_ms: i64)
     }
 }
 
+/// Marks a reset that was projected rather than read (PLAN 4.1): `预计周四 13:00 重置`,
+/// `预计 3 小时后重置`, `resets Thu 1:00 PM (est.)`.
+pub fn estimated_long(lang: Lang, text: &str) -> String {
+    match lang {
+        Lang::ZhCn if text.starts_with(|c: char| c.is_ascii_digit()) => format!("预计 {text}"),
+        Lang::ZhCn => format!("预计{text}"),
+        Lang::En => format!("{text} (est.)"),
+    }
+}
+
+/// [`reset_long`] of a window, marked when estimated; `None` without a reset. Compact readouts
+/// ([`reset_short`]: tray tooltip, taskbar) stay unmarked, as in the panel.
+pub fn window_reset_long(
+    lang: Lang,
+    style: ResetStyle,
+    window: &QuotaWindow,
+    now_ms: i64,
+) -> Option<String> {
+    let text = reset_long(lang, style, window.resets_at_ms?, now_ms);
+    Some(if window.reset_estimated {
+        estimated_long(lang, &text)
+    } else {
+        text
+    })
+}
+
 pub fn tooltip_line(
     lang: Lang,
     source: SourceId,
@@ -295,6 +321,7 @@ mod tests {
             minutes,
             used_percent: 0.0,
             resets_at_ms: None,
+            reset_estimated: false,
         }
     }
 
@@ -339,6 +366,32 @@ mod tests {
         assert_eq!(
             window_label(Lang::ZhCn, &window(WindowKind::Other, None, Some(1500))),
             "25 小时"
+        );
+    }
+
+    #[test]
+    fn estimated_resets_are_marked() {
+        let now = 1_800_000_000_000;
+        let w = ResetStyle::Weekday;
+        let mut weekly = window(WindowKind::SevenDay, None, Some(10080));
+        assert_eq!(window_reset_long(Lang::ZhCn, w, &weekly, now), None);
+        weekly.resets_at_ms = Some(now + 3 * 3_600_000);
+        assert_eq!(
+            window_reset_long(Lang::ZhCn, w, &weekly, now).as_deref(),
+            Some("3 小时后重置")
+        );
+        weekly.reset_estimated = true;
+        assert_eq!(
+            window_reset_long(Lang::ZhCn, w, &weekly, now).as_deref(),
+            Some("预计 3 小时后重置")
+        );
+        assert_eq!(
+            window_reset_long(Lang::En, w, &weekly, now).as_deref(),
+            Some("resets in 3 h (est.)")
+        );
+        assert_eq!(
+            estimated_long(Lang::ZhCn, "周四 13:00 重置"),
+            "预计周四 13:00 重置"
         );
     }
 

@@ -48,7 +48,7 @@ right from the Windows notification area or the macOS menu bar, without opening 
 | Agent | Where the numbers come from |
 | --- | --- |
 | **Codex** (CLI and desktop app) | the `rate_limits` Codex writes into its session logs, `~/.codex/sessions` |
-| **Claude** (desktop app) | Cached usage response or the latest local sample in `plan-usage-history.json`. Samples can omit the 5-hour window and do not include reset times or per-model limits. |
+| **Claude** (desktop app) | Cached usage response or the latest local sample in `plan-usage-history.json`. Samples can omit the 5-hour window and do not include reset times or per-model limits; the weekly reset is then projected from the last real reset time this computer has seen, only when the sample history agrees, and shown as estimated. |
 | **Claude Code** (CLI) | `cachedUsageUtilization` in `~/.claude.json` |
 | **Antigravity** | `agy -p /usage --output-format json` (agy's own report: no model call, no quota spent), or the running app's local server |
 

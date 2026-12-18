@@ -102,18 +102,25 @@ fn line(item: &Notice, lang: Lang, settings: &Settings, now: i64) -> String {
                 Lang::ZhCn => format!("剩余 {percent}%（{at}% 提醒）"),
                 Lang::En => format!("{percent}% left ({at}% alert)"),
             };
-            if let Some(reset) = item.window.resets_at_ms {
+            if let Some(reset) =
+                i18n::window_reset_long(lang, settings.reset_style, &item.window, now)
+            {
                 text.push_str(" · ");
-                text.push_str(&i18n::reset_long(lang, settings.reset_style, reset, now));
+                text.push_str(&reset);
             }
             text
         }
         Kind::Before(_) => {
             let left = item.window.resets_at_ms.unwrap_or(now).saturating_sub(now);
             let mins = (left + 59_999) / 60_000;
-            match lang {
+            let text = match lang {
                 Lang::ZhCn => format!("{mins} 分钟后重置"),
                 Lang::En => format!("Resets in {mins} min"),
+            };
+            if item.window.reset_estimated {
+                i18n::estimated_long(lang, &text)
+            } else {
+                text
             }
         }
         Kind::Reset => match lang {

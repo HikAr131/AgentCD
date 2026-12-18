@@ -633,6 +633,7 @@ mod tests {
             minutes: Some(10080),
             used_percent: 23.45,
             resets_at_ms: Some(987654321),
+            reset_estimated: false,
         });
         let summary = diagnostic_summary(&state);
         assert_eq!(summary.as_object().unwrap().len(), 6);

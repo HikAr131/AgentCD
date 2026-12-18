@@ -3,7 +3,7 @@ import { computed } from "vue";
 import type { QuotaWindow } from "../../bridge/contract";
 import { resetStyle } from "../../bridge/store";
 import { format, messages, percentText } from "../../i18n";
-import { resetLong } from "../../logic/time";
+import { windowResetLong } from "../../logic/time";
 import { displayPercent, remainingPercent, toneFor, windowLabel } from "../../logic/windows";
 
 // One quota window: label and reset time on the first line, the remaining bar under it, and the
@@ -20,7 +20,7 @@ const label = computed(() => windowLabel(props.window, messages.value));
 const reset = computed(() =>
   remaining.value === null
     ? messages.value.panel.waiting
-    : (resetLong(props.window.resetsAtMs, props.now, messages.value, resetStyle.value) ??
+    : (windowResetLong(props.window, props.now, messages.value, resetStyle.value) ??
       messages.value.panel.noReset),
 );
 const figure = computed(() => (percent.value == null ? "—" : percentText(percent.value, messages.value)));

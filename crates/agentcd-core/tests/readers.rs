@@ -354,6 +354,7 @@ fn model_helpers_and_contract_shape() {
         minutes,
         used_percent: used,
         resets_at_ms: Some(1_000),
+        reset_estimated: false,
     };
     let mut windows = vec![
         w(WindowKind::SevenDay, Some("Claude/GPT"), Some(10_080), 1.0),

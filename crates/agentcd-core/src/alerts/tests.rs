@@ -15,6 +15,7 @@ fn window(remaining: f64, reset: Option<i64>) -> QuotaWindow {
         minutes: Some(10_080),
         used_percent: 100. - remaining,
         resets_at_ms: reset,
+        reset_estimated: false,
     }
 }
 

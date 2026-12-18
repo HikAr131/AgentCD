@@ -11,6 +11,8 @@ export interface QuotaWindow {
   minutes: number | null;
   usedPercent: number;
   resetsAtMs: number | null;
+  /** The reset was projected from an earlier one rather than read (PLAN 4.1); absent when read. */
+  resetEstimated?: boolean;
 }
 
 export type SourceStatus = "ok" | "loading" | "notInstalled" | "noData" | "error";

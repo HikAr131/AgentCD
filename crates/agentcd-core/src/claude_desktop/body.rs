@@ -169,6 +169,7 @@ fn utilization_window(
         minutes: Some(kind.canonical_minutes(0)),
         used_percent: used,
         resets_at_ms: reset_ms(obj.get("resets_at")),
+        reset_estimated: false,
     })
 }
 
@@ -227,6 +228,7 @@ pub fn usage_windows(body: &Value) -> ReadResult<Vec<QuotaWindow>> {
                 minutes: Some(10_080),
                 used_percent: used,
                 resets_at_ms: reset_ms(limit.get("resets_at")),
+                reset_estimated: false,
             });
         }
     }
@@ -246,23 +248,22 @@ pub fn usage_windows(body: &Value) -> ReadResult<Vec<QuotaWindow>> {
 /// key without a leading `<digits>/<digits>/`. Must be
 /// `https://claude.ai/api/organizations/<uuid>/usage`, optionally with a query.
 pub fn is_usage_key(key: &str) -> bool {
+    usage_key_org(key).is_some()
+}
+
+/// The organization uuid of a usage key ([`is_usage_key`]).
+pub(crate) fn usage_key_org(key: &str) -> Option<&str> {
     let url = match key.rsplit_once(' ') {
         Some((_, url)) => url,
         None => strip_cache_prefix(key),
     };
-    let Some(rest) = url.strip_prefix("https://claude.ai/api/organizations/") else {
-        return false;
-    };
-    let Some((uuid, tail)) = rest.split_once('/') else {
-        return false;
-    };
-    if !is_uuid(uuid) {
-        return false;
-    }
-    tail == "usage"
+    let rest = url.strip_prefix("https://claude.ai/api/organizations/")?;
+    let (uuid, tail) = rest.split_once('/')?;
+    let usage = tail == "usage"
         || tail
             .strip_prefix("usage")
-            .is_some_and(|q| q.starts_with('?') && !q.contains(['#', ' ']))
+            .is_some_and(|q| q.starts_with('?') && !q.contains(['#', ' ']));
+    (is_uuid(uuid) && usage).then_some(uuid)
 }
 
 fn strip_cache_prefix(key: &str) -> &str {
@@ -319,6 +320,18 @@ mod tests {
         assert!(!is_usage_key(&format!(
             "1/0/http://claude.ai/api/organizations/{ORG}/usage"
         )));
+        assert_eq!(
+            usage_key_org(&format!(
+                "1/0/https://claude.ai/api/organizations/{ORG}/usage?skip_spend=1"
+            )),
+            Some(ORG)
+        );
+        assert_eq!(
+            usage_key_org(&format!(
+                "1/0/https://claude.ai/api/organizations/{ORG}/usage_v2"
+            )),
+            None
+        );
     }
 
     #[test]

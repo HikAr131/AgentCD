@@ -7,7 +7,7 @@ import { getInsights, onHistoryChanged, queryHistory } from "../../bridge/comman
 import { appState, enabledSources, now, settings } from "../../bridge/store";
 import { format, locale, messages } from "../../i18n";
 import { copy, explain } from "../../i18n/analysis";
-import { clockText } from "../../logic/time";
+import { clockText, estimatedText } from "../../logic/time";
 import { displayPercent, isFresh, remainingPercent, windowLabel } from "../../logic/windows";
 
 export const numberText = (value: number) => String(Number(value.toFixed(2)));
@@ -146,10 +146,11 @@ export function useDashboard(page: Ref<SettingsPage>) {
       return f.exhaustedMs <= now.value
         ? explain("needsUpdate")
         : format(copy.value.early, { span: spanText(entry.resetsAtMs - f.exhaustedMs) });
-    if (f.status === "depleted")
-      return entry.resetsAtMs
-        ? copy.value.resetAt + " " + when(entry.resetsAtMs)
-        : messages.value.panel.noReset;
+    if (f.status === "depleted") {
+      if (!entry.resetsAtMs) return messages.value.panel.noReset;
+      const text = copy.value.resetAt + " " + when(entry.resetsAtMs);
+      return current.value?.window.resetEstimated ? estimatedText(text, messages.value) : text;
+    }
     if (f.status === "untilReset") return f.adjusted ? copy.value.adjusted : copy.value.recent;
     return explain(entry.reason ?? f.reason);
   });

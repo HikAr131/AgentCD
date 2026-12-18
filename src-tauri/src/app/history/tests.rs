@@ -43,6 +43,7 @@ fn snapshot(source: SourceId, t: i64, u: f64) -> Snapshot {
             minutes: Some(10_080),
             used_percent: u,
             resets_at_ms: Some(t + DAY),
+            reset_estimated: false,
         }],
     }
 }

@@ -5,6 +5,7 @@ use std::time::{Duration, SystemTime};
 use serde_json::json;
 
 use super::blockfile::fixture::{self as bf, Cache};
+use super::cadence::OrgTag;
 use super::simple_cache::fixture::entry_file;
 use super::*;
 use crate::model::WindowKind;
@@ -104,6 +105,129 @@ fn history_alone_and_alongside_an_http_cache() {
     assert_eq!(reader.read(ScanMode::Quick).unwrap().windows.len(), 1);
     fs::write(&file, b"{").unwrap();
     assert_eq!(reader.read(ScanMode::Full).unwrap(), full);
+}
+
+#[test]
+fn history_keeps_the_cached_weekly_reset_until_usage_falls() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("Cache/Cache_Data");
+    fs::create_dir_all(&dir).unwrap();
+    let mut cache = Cache::new();
+    cache.add(
+        &bf::key(""),
+        &info(DATE_NEW, "identity"),
+        &usage_body(15.0, 1.0),
+        0,
+    );
+    cache.write(&dir);
+    let file = tmp.path().join("plan-usage-history.json");
+    let later = DATE_NEW_MS + 3_600_000;
+    let write = |org: &str, used: u32| {
+        fs::write(
+            &file,
+            json!({"version":2, "samples":[
+                {"t":DATE_NEW_MS, "org":org, "u":{"sd":15}},
+                {"t":later, "org":org, "u":{"sd":used}}
+            ]})
+            .to_string(),
+        )
+        .unwrap();
+    };
+    write(bf::ORG, 18);
+    let mut reader = ClaudeDesktopReader::new(&dir);
+    let s = reader.read(ScanMode::Full).unwrap();
+    assert_eq!(s.observed_ms, later);
+    assert_eq!(s.windows[0].used_percent, 18.0);
+    assert_eq!(s.windows[0].resets_at_ms, Some(1_796_331_600_123));
+    assert!(!s.windows[0].reset_estimated);
+    write("another-org", 18);
+    assert_eq!(
+        reader.read(ScanMode::Quick).unwrap().windows[0].resets_at_ms,
+        None
+    );
+    write(bf::ORG, 0);
+    assert_eq!(
+        reader.read(ScanMode::Quick).unwrap().windows[0].resets_at_ms,
+        None
+    );
+}
+
+#[test]
+fn an_older_cache_entry_lends_its_weekly_reset_to_the_newest() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("Cache/Cache_Data");
+    fs::create_dir_all(&dir).unwrap();
+    let mut cache = Cache::new();
+    cache.add(
+        &bf::key(""),
+        &info(DATE_OLD, "identity"),
+        &usage_body(15.0, 1.0),
+        0,
+    );
+    let unset = json!({"five_hour": null, "seven_day": {"utilization": 16.0, "resets_at": null}});
+    cache.add(
+        &bf::key("?skip_spend=1"),
+        &info(DATE_NEW, "identity"),
+        unset.to_string().as_bytes(),
+        0,
+    );
+    cache.write(&dir);
+    let s = read_full(&dir).unwrap();
+    assert_eq!(s.observed_ms, DATE_NEW_MS);
+    assert_eq!(s.windows[0].used_percent, 16.0);
+    assert_eq!(s.windows[0].resets_at_ms, Some(1_796_331_600_123));
+    assert!(!s.windows[0].reset_estimated);
+}
+
+#[test]
+fn history_projects_the_weekly_reset_of_an_older_reading() {
+    const H: i64 = 3_600_000;
+    // Thursday 2026-10-01 21:00 UTC, ten weeks before the reset the history saw.
+    let reset = 1_790_888_400_319;
+    let seen = reset + 10 * cadence::WEEK_MS;
+    let at = seen + 9 * H;
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("Cache/Cache_Data");
+    fs::write(
+        tmp.path().join("plan-usage-history.json"),
+        json!({"version":2, "samples":[
+            {"t":seen - 2 * H, "org":"org-a", "u":{"sd":95}},
+            {"t":seen + 8 * H, "org":"org-a", "u":{"sd":0}},
+            {"t":at, "org":"org-a", "u":{"sd":2}}
+        ]})
+        .to_string(),
+    )
+    .unwrap();
+    let mut reader = ClaudeDesktopReader::new(&dir);
+    let s = reader.read(ScanMode::Full).unwrap();
+    assert_eq!(s.windows[0].resets_at_ms, None);
+    assert!(!serde_json::to_string(&s)
+        .unwrap()
+        .contains("resetEstimated"));
+    let anchor = WeeklyAnchor {
+        resets_at_ms: reset,
+        observed_ms: reset - 5 * 24 * H,
+        org: OrgTag::of("ORG-A"),
+    };
+    reader.set_weekly_anchor(Some(anchor));
+    let s = reader.read(ScanMode::Full).unwrap();
+    assert_eq!(s.observed_ms, at);
+    assert_eq!(
+        s.windows[0].resets_at_ms,
+        Some(reset + 11 * cadence::WEEK_MS)
+    );
+    assert!(s.windows[0].reset_estimated);
+    assert!(serde_json::to_string(&s)
+        .unwrap()
+        .contains("\"resetEstimated\":true"));
+    reader.set_weekly_anchor(Some(WeeklyAnchor {
+        org: OrgTag::of("org-b"),
+        ..anchor
+    }));
+    assert_eq!(
+        reader.read(ScanMode::Full).unwrap().windows[0].resets_at_ms,
+        None
+    );
 }
 
 #[test]

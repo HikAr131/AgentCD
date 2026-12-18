@@ -3,7 +3,7 @@ import { computed } from "vue";
 import type { SourceState } from "../../bridge/contract";
 import { resetStyle } from "../../bridge/store";
 import { format, messages, percentText } from "../../i18n";
-import { resetLong, resetShort } from "../../logic/time";
+import { resetShort, windowResetLong } from "../../logic/time";
 import { displayPercent, isFresh, mostConstrained, remainingPercent, toneFor, windowLabel } from "../../logic/windows";
 
 // One ring per source: the remaining share of its tightest window. Used up, the ring is a bare
@@ -38,7 +38,7 @@ const description = computed(() => {
     label: `${name.value} · ${windowLabel(limiting.value, m)}`,
     percent: percentText(percent.value, m),
   });
-  const reset = resetLong(limiting.value.resetsAtMs, props.now, m, resetStyle.value);
+  const reset = windowResetLong(limiting.value, props.now, m, resetStyle.value);
   return reset ? `${head}${m.common.listJoiner}${reset}` : head;
 });
 </script>

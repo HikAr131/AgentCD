@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { dictionary } from "../../src/i18n";
-import { calendarDaysAhead, dataAge, resetLong, resetPassed, resetShort, updatedAgo } from "../../src/logic/time";
+import {
+  calendarDaysAhead,
+  dataAge,
+  estimatedText,
+  resetLong,
+  resetPassed,
+  resetShort,
+  updatedAgo,
+  windowResetLong,
+} from "../../src/logic/time";
 
 // Dates are built in local time so the weekday rules hold in any time zone.
 const zh = dictionary("zh-CN");
@@ -82,6 +91,32 @@ describe("reset styles", () => {
       expect(resetShort(now + 3 * HOUR + 50 * MIN, now, zh, style)).toBe("3h");
       expect(resetLong(now + 3 * HOUR, now, zh, style)).toBe("3 小时后重置");
     }
+  });
+});
+
+describe("projected resets", () => {
+  const read = { resetsAtMs: at(12, 3, 13), resetEstimated: false };
+  const projected = { ...read, resetEstimated: true };
+
+  it("say 预计 / (est.) in full wording, spaced before a leading digit", () => {
+    expect(windowResetLong(read, now, zh)).toBe("周四 13:00 重置");
+    expect(windowResetLong(projected, now, zh)).toBe("预计周四 13:00 重置");
+    expect(windowResetLong(projected, now, zh, "date")).toBe("预计 12月3日 13:00 重置");
+    expect(windowResetLong({ resetsAtMs: now + 3 * HOUR, resetEstimated: true }, now, zh)).toBe(
+      "预计 3 小时后重置",
+    );
+    expect(windowResetLong(projected, now, en)).toBe("Resets Thu 1:00 PM (est.)");
+  });
+
+  it("stay empty without a reset or once it has passed", () => {
+    expect(windowResetLong({ resetsAtMs: null, resetEstimated: true }, now, zh)).toBeNull();
+    expect(windowResetLong({ resetsAtMs: now - MIN, resetEstimated: true }, now, zh)).toBeNull();
+    expect(windowResetLong({ resetsAtMs: now + HOUR }, now, zh)).toBe("1 小时后重置");
+  });
+
+  it("mark any sentence", () => {
+    expect(estimatedText("重置时间 12月24日 13:00", zh)).toBe("预计重置时间 12月24日 13:00");
+    expect(estimatedText("Resets Dec 24 1:00 PM", en)).toBe("Resets Dec 24 1:00 PM (est.)");
   });
 });
 

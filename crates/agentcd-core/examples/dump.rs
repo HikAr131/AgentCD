@@ -65,10 +65,20 @@ fn main() {
     };
     out.insert("codex".into(), outcome(codex, started));
 
+    // Claude Code first: its weekly reset is the anchor for Desktop's plan history, as in the app.
+    let code_started = Instant::now();
+    let mut code_reader = paths.claude_code_config.as_ref().map(ClaudeCodeReader::new);
+    let code_result = code_reader.as_mut().map(|reader| reader.read(true));
+    let code_elapsed = code_started.elapsed();
+    let anchor = code_reader
+        .as_ref()
+        .and_then(ClaudeCodeReader::weekly_anchor);
+
     let started = Instant::now();
     let (desktop, backend, quick) = match &paths.claude_desktop_cache {
         Some(dir) => {
             let mut reader = ClaudeDesktopReader::new(dir);
+            reader.set_weekly_anchor(anchor);
             let full = reader.read(ScanMode::Full);
             let quick_started = Instant::now();
             let quick = reader.read(ScanMode::Quick).map(|s| s.observed_ms);
@@ -86,14 +96,12 @@ fn main() {
     desktop["quickReread"] = quick;
     out.insert("claudeDesktop".into(), desktop);
 
-    let started = Instant::now();
-    let (code, hint) = match &paths.claude_code_config {
-        Some(file) => (
-            ClaudeCodeReader::new(file).read(true),
-            claude_code::plan_hint(file),
-        ),
-        None => (Err(agentcd_core::ReadError::NotInstalled), None),
-    };
+    let started = Instant::now() - code_elapsed;
+    let hint = paths
+        .claude_code_config
+        .as_deref()
+        .and_then(claude_code::plan_hint);
+    let code = code_result.unwrap_or(Err(agentcd_core::ReadError::NotInstalled));
     let mut code = outcome(code, started);
     code["planHintDisplay"] = json!(hint
         .as_deref()

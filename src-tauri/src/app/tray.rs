@@ -336,6 +336,7 @@ mod tests {
             minutes: Some(300),
             used_percent: used,
             resets_at_ms,
+            reset_estimated: false,
         }
     }
 

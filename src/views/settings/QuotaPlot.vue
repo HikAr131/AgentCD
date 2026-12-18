@@ -4,10 +4,16 @@ import type { HistoryResult, Insight } from "../../bridge/analytics";
 import { copy as c } from "../../i18n/analysis";
 import { messages } from "../../i18n";
 import { now } from "../../bridge/store";
-import { clockText, resetShort } from "../../logic/time";
+import { clockText, estimatedText, resetShort } from "../../logic/time";
 import { numberText, when } from "./dashboard";
 
-const props = defineProps<{ history: HistoryResult | null; insight?: Insight | null; selected?: string }>();
+const props = defineProps<{
+  history: HistoryResult | null;
+  insight?: Insight | null;
+  selected?: string;
+  /** The current reading's reset was projected: points of its period carry the mark too. */
+  estimated?: boolean;
+}>();
 const emit = defineEmits<{ day: [date: string] }>();
 const gradient = useId();
 const small = computed(() => !!props.insight);
@@ -46,6 +52,12 @@ const points = computed(() => {
 const hovered = ref<number | null>(null);
 watch(points, () => (hovered.value = null));
 const detail = computed(() => (hovered.value === null ? null : points.value[hovered.value]));
+const detailReset = computed(() => {
+  const at = detail.value?.resetsAtMs;
+  if (!at) return messages.value.panel.noReset;
+  const text = c.value.resetAt + " " + when(at);
+  return props.estimated && at === props.insight?.resetsAtMs ? estimatedText(text, messages.value) : text;
+});
 function inspect(event: PointerEvent) {
   const rect = (event.currentTarget as SVGSVGElement).getBoundingClientRect();
   const px = ((event.clientX - rect.left) / rect.width) * (small.value ? 450 : 804);
@@ -224,7 +236,7 @@ function choose(e: MouseEvent) {
     </svg>
     <div v-if="detail" class="caption" :class="{ end: x(detail.observedMs) > width / 2 }">
       {{ when(detail.observedMs) }} · {{ c.remaining }} {{ numberText(detail.remaining) }}% <br />{{
-        detail.resetsAtMs ? c.resetAt + " " + when(detail.resetsAtMs) : messages.panel.noReset
+        detailReset
       }}
       <template v-if="detail.newPeriod || detail.correction || detail.breakBefore">
         · {{ detail.newPeriod ? c.resets : detail.correction ? c.corrections : c.sampled }}</template

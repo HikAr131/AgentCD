@@ -14,7 +14,7 @@ import { copy as c } from "../../i18n/analysis";
 import { format, messages as m } from "../../i18n";
 import { statusLine } from "../../logic/sources";
 import { isFresh, toneFor, windowLabel } from "../../logic/windows";
-import { resetLong, updatedAgo } from "../../logic/time";
+import { updatedAgo, windowResetLong } from "../../logic/time";
 import { useDashboard, numberText, spanText, when, seriesLabel } from "./dashboard";
 import UiButton from "../../ui/UiButton.vue";
 import UiGroup from "../../ui/UiGroup.vue";
@@ -95,7 +95,12 @@ const showGraph = computed(
 );
 const resetCaption = computed(() =>
   insight.value?.resetsAtMs
-    ? resetLong(insight.value.resetsAtMs, now.value, m.value, resetStyle.value)
+    ? windowResetLong(
+        { resetsAtMs: insight.value.resetsAtMs, resetEstimated: current.value?.window.resetEstimated },
+        now.value,
+        m.value,
+        resetStyle.value,
+      )
     : m.value.panel.noReset,
 );
 </script>
@@ -138,7 +143,12 @@ const resetCaption = computed(() =>
             </p>
             <p :class="forecast?.status === 'beforeReset' ? 'warning' : 'muted'">{{ forecastNote }}</p>
           </div>
-          <QuotaPlot v-if="showGraph" :insight="insight" :history="history" />
+          <QuotaPlot
+            v-if="showGraph"
+            :insight="insight"
+            :history="history"
+            :estimated="current?.window.resetEstimated"
+          />
           <div v-else class="muted observed">
             {{ updatedAgo(current.source.observedMs, now, m) }}
             <div v-if="current.remaining != null">
@@ -197,7 +207,7 @@ const resetCaption = computed(() =>
                     ? c.old
                     : item.remaining == null
                       ? m.panel.waiting
-                      : (resetLong(item.window.resetsAtMs, now, m, resetStyle) ?? m.panel.noReset)
+                      : (windowResetLong(item.window, now, m, resetStyle) ?? m.panel.noReset)
                 }}</small>
                 <UiIcon name="chevron-right" :size="14" />
               </button>

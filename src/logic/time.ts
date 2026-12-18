@@ -1,4 +1,4 @@
-import type { ResetStyle } from "../bridge/contract";
+import type { QuotaWindow, ResetStyle } from "../bridge/contract";
 import { format, type Messages } from "../i18n";
 
 // Pure reset / age wording. Weekdays and dates use the computer's local time zone.
@@ -80,6 +80,32 @@ export function resetShort(
   if (style === "weekday" && calendarDaysAhead(resetsAtMs, now) <= 6)
     return m.time.weekdays[new Date(resetsAtMs).getDay()];
   return dateText(resetsAtMs, m);
+}
+
+/**
+ * Marks a projected reset (PLAN 4.1): "预计周四 13:00 重置", "预计 3 小时后重置",
+ * "Resets Thu 1:00 PM (est.)". A space separates Chinese from a leading digit.
+ */
+export function estimatedText(text: string, m: Messages): string {
+  const before = m.time.estimated.split("{text}")[0];
+  const cjk = before.length > 0 && before.charCodeAt(before.length - 1) >= 0x2e80;
+  return format(m.time.estimated, { text: (cjk && /^\d/.test(text) ? " " : "") + text });
+}
+
+type ResetOf = Pick<QuotaWindow, "resetsAtMs" | "resetEstimated">;
+
+/**
+ * `resetLong` of a window, marked when its reset was projected. Compact readouts (`resetShort`)
+ * stay unmarked; every full sentence about the reset goes through here.
+ */
+export function windowResetLong(
+  window: ResetOf,
+  now: number,
+  m: Messages,
+  style: ResetStyle = "weekday",
+): string | null {
+  const text = resetLong(window.resetsAtMs, now, m, style);
+  return text && window.resetEstimated ? estimatedText(text, m) : text;
 }
 
 /** "3 小时前的数据", only once the data is more than an hour old. */

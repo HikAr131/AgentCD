@@ -103,10 +103,17 @@ struct Snapshot { source, origin, observed_ms: i64, plan: Option<String>, window
 - **Claude 桌面版快取**：
   - blockfile（Windows）：掃 `data_1` 的 256 位元組 entry（`key_len` 在 +32、key 在 +96、`data_size[4]` 在 +40、`data_addr[4]` 在 +56），key 的最後一段 URL 必須符合 `https://claude.ai/api/organizations/<uuid>/usage(?…)?`；stream 0 取 `HTTP/1.1 200` 起的 NUL 分隔標頭，stream 1 是 body。CacheAddr：bit31 已初始化、bit28–30 檔案類型（0 外部 `f_%06x`、2/3/4 為 256/1K/4K 區塊檔）、bit16–23 檔號、bit0–15 起始區塊；區塊偏移 = 8192 + 起始 × 區塊大小。
   - simple cache（macOS）：照 agent-speed QUOTAS 4.2。
-  - 2026-12 補充：本機 Windows 桌面版改用 SQLCacheWal3，執行時會獨佔資料庫。另讀 Claude 資料夾的 `plan-usage-history.json`（v2，最多 1 MiB），只取 `samples` 的毫秒時間 `t`、已用百分比 `u.fh`（5 小時）、`u.sd`（每週）。排除未來時間後選最新樣本，百分比須在 0–100。沒有提供的視窗與重設時間留空。與 HTTP 快取比較後使用較新的一整份，時間相同優先用完整回應。
+  - 2026-12 補充：本機 Windows 桌面版改用 SQLCacheWal3，執行時會獨佔資料庫。另讀 Claude 資料夾的 `plan-usage-history.json`（v2，最多 1 MiB），只取 `samples` 的毫秒時間 `t`、已用百分比 `u.fh`（5 小時）、`u.sd`（每週）。排除未來時間後選最新樣本，百分比須在 0–100。沒有提供的視窗與重設時間留空（每週重設另見下方「Claude 每週重設的推算」）。與 HTTP 快取比較後使用較新的一整份，時間相同優先用完整回應。
   - body：`content-encoding` 支援 zstd、gzip、br、identity；JSON ≤ 1 MiB；`five_hour` / `seven_day` 的 `utilization` 與 `resets_at`；`limits[]` 裡 `weekly_scoped` 帶 `scope.model.display_name` 的 → `ModelWeek`；`seven_day_opus` / `seven_day_sonnet` 補名稱沒出現過的。`observed_ms` 取 `Date` 標頭。多筆取 `Date` 最新的。
 - **Claude Code 快取**：`$CLAUDE_CONFIG_DIR/.claude.json`，否則 `~/.claude.json`，只讀 `cachedUsageUtilization`（`fetchedAtMs` 是 2000–2100 年的時間、`utilization` 是物件），body 規則同上；檔案 > 64 MiB 不讀。
 - **Claude 兩路合併成一家**：每次輪詢先排除已經過一整個額度週期的讀數（5 小時或 7 天），避免用多週前的記錄顯示滿額。兩路都有時取較新的整份讀數。HTTP 日期只精確到秒，同一秒內優先保留含重設時間和較多額度視窗的完整記錄。介面註明來源。
+- **Claude 每週重設的推算**（2026-12-18 使用者選定；`claude_desktop/cadence.rs`）：本機桌面版開著時獨佔 SQL 快取，用量記錄又只有「每週已用 %」，重設時間一直讀不到。帳號整體的每週額度每週同一時刻重設，所以：
+  - 錨：最近一次真實讀到的每週 `resets_at`，來自桌面版 HTTP 快取的任一筆（讀到過就留在記憶體）或 Claude Code 快取（不論多舊）。只用組織相符者裡最新的一個；它被用量記錄否定時不退回較舊的錨（兩者可能指向不同的每週時刻）。
+  - 錨的重設還在讀數之後：照用，算真實值；但錨讀到之後每週用量若下降、又不是錨那一週開始造成的，就不用。
+  - 錨已過：每 7 天往後推到讀數之後的第一個時刻，標為推算（`resetEstimated`）。只在桌面版用量記錄同意時才給：錨那一週開始以後，每次用量下降都要落在推算時刻上（容許樣本晚寫 20 分鐘）；相隔 ≤ 2 小時、之前已用 ≥ 10% 的兩筆樣本跨過推算時刻卻沒下降就不給；錨自己那次重設之後的第一週靠錨本身即可，再往後要至少一次下降發生在相隔 ≤ 24 小時的兩筆樣本之間。
+  - 組織：桌面版樣本的 `org`、快取網址裡的組織、Claude Code 的 `oauthAccount.organizationUuid` 只在記憶體裡雜湊後比對，兩邊都有且不同就不用；讀數本身（用量記錄或快取回應）的組織和用量記錄不同時，那份記錄不算佐證；`org` 不是非空字串的樣本不進核對。不存、不顯示、不寫日誌。
+  - 範圍：只有帳號整體的每週額度；5 小時與單一模型的每週不推算。從沒讀過真實重設時間的電腦照舊顯示「未提供重置时间」。
+  - 介面：完整句子標「预计」（英文加 `(est.)`）：額度列、分析頁、懸浮窗說明、通知；緊湊讀數（懸浮窗圓環下方、工作列、托盤提示）不加標記。本機歷史照常記下這個重設時間（不帶推算標記），預測與週期判斷才接得上。
 - **agy 報告**：執行檔依序找 `%LOCALAPPDATA%\agy\bin\agy.exe`（本機實測位置）、`~/.local/bin/agy(.exe)`、PATH 上的 `agy`；先跑 `agy --version`（3 秒、≥ 1.1.11 才繼續，舊版會把斜線命令當提示詞送出、會花額度）；再跑 `agy -p /usage --output-format json --print-timeout 90s`：工作目錄是新建的私有暫存資料夾（跑完刪）、`AGY_CLI_DISABLE_AUTO_UPDATE=true`、標準輸入接空裝置、標準錯誤丟棄、標準輸出上限 1 MiB、100 秒逾時；Windows 用 Job Object 確保子孫行程一起結束，暫存資料夾放擋開瀏覽器的 `open.cmd`、`xdg-open.cmd`（`@exit /b 1`）並設 `BROWSER`；macOS 放 `open`、`xdg-open`（`exit 1`）。輸出要 `status == "SUCCESS"`、`command.name == "usage"`、`command.data.groups[].buckets[]`。
 - **agy 本機伺服器**：daemon 檔的 `pid` 還活著才用；`POST http://127.0.0.1:<httpPort>/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary`，標頭 `Connect-Protocol-Version: 1`、`Content-Type: application/json`、`X-Codeium-Csrf-Token`，body `{"forceRefresh":true}`，2 秒逾時，只連 127.0.0.1、不跟隨轉址。有伺服器就不跑報告。
 - **行程偵測**（只看名稱與路徑，不讀環境變數或記憶體）：`codex`（含桌面版 `Codex.exe` / `Codex.app`）、`claude`、`agy` / `language_server*`（路徑含 antigravity）；自己啟動的 agy 不算。

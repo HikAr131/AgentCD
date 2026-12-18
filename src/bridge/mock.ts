@@ -19,9 +19,10 @@ import type { MockHost } from "./host";
 // Browser-only stand-in for the Rust shell. The numbers are this machine's real readings from
 // 2026-11-27 (PLAN 2); every timestamp is shifted by (now - capture time) so the countdowns look
 // the same whenever the mock is opened. `?state=` picks a scenario so each state can be reviewed.
+// `projected`: Claude Desktop's plan history alone (2026-12-18), its weekly reset projected.
 
-export type MockScenario = "ok" | "empty" | "error" | "loading" | "exhausted";
-const SCENARIOS: readonly MockScenario[] = ["ok", "empty", "error", "loading", "exhausted"];
+export type MockScenario = "ok" | "empty" | "error" | "loading" | "exhausted" | "projected";
+const SCENARIOS: readonly MockScenario[] = ["ok", "empty", "error", "loading", "exhausted", "projected"];
 
 const CAPTURED_MS = Date.UTC(2026, 10, 27, 14, 0, 0);
 const HOUR = 3_600_000;
@@ -121,6 +122,15 @@ export function scenarioState(scenario: MockScenario, capturedNow = CAPTURED_MS)
           week(64, claudeReset),
           week(9, claudeReset, "Fable"),
         ],
+      },
+      realAntigravity,
+    ],
+    projected: [
+      realCodex,
+      {
+        ...realClaude,
+        observedMs: capturedNow - 19 * MINUTE,
+        windows: [{ ...week(2, capturedNow + 6 * 24 * HOUR + 5 * HOUR + 35 * MINUTE), resetEstimated: true }],
       },
       realAntigravity,
     ],

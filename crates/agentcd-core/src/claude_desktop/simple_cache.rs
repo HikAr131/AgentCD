@@ -10,6 +10,7 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
+use super::cadence::OrgTag;
 use super::Candidate;
 use crate::error::{ReadError, ReadResult};
 use crate::fsutil::{modified_ms, read_capped, u32_le, u64_le};
@@ -128,10 +129,9 @@ fn read_entry(path: &Path) -> ReadResult<Candidate> {
         .map_err(|e| ReadError::from_io(&e, ReadError::NoData))?
         .ok_or_else(|| ReadError::format("entry file too large"))?;
     let (key, stream0, stream1) = split_entry(&bytes).map_err(ReadError::format)?;
-    if !super::body::is_usage_key(key) {
-        return Err(ReadError::format("not a usage key"));
-    }
-    Candidate::from_streams(stream0, stream1, modified_ms(&meta))
+    let org =
+        super::body::usage_key_org(key).ok_or_else(|| ReadError::format("not a usage key"))?;
+    Candidate::from_streams(stream0, stream1, modified_ms(&meta), OrgTag::of(org))
 }
 
 struct Listed {

@@ -7,6 +7,7 @@ use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
+use super::cadence::OrgTag;
 use super::Candidate;
 use crate::error::{ReadError, ReadResult};
 use crate::fsutil::{find, i32_le, modified_ms, read_at, u16_le, u32_le};
@@ -291,6 +292,7 @@ impl<'a> Files<'a> {
 struct EntryStore {
     sizes: [i32; 2],
     addrs: [Addr; 2],
+    org: Option<OrgTag>,
 }
 
 /// Validates an entry record (`bytes` starts at the entry and may span up to 4 blocks).
@@ -321,14 +323,13 @@ fn parse_entry(
         return Err("key hash");
     }
     let key = std::str::from_utf8(key).map_err(|_| "key not text")?;
-    if !super::body::is_usage_key(key) {
-        return Err("not a usage key");
-    }
+    let org = super::body::usage_key_org(key).ok_or("not a usage key")?;
     let size = |i: usize| i32_le(bytes, 40 + i * 4).unwrap_or(0);
     let addr = |i: usize| Addr(u32_le(bytes, 56 + i * 4).unwrap_or(0));
     Ok(EntryStore {
         sizes: [size(0), size(1)],
         addrs: [addr(0), addr(1)],
+        org: OrgTag::of(org),
     })
 }
 
@@ -336,7 +337,7 @@ fn read_candidate(files: &mut Files<'_>, entry: &EntryStore) -> ReadResult<Candi
     let (stream0, _) = files.read_stream(entry.addrs[0], entry.sizes[0], MAX_STREAM0)?;
     let (stream1, body_mtime) =
         files.read_stream(entry.addrs[1], entry.sizes[1], super::body::MAX_BODY)?;
-    Candidate::from_streams(&stream0, &stream1, body_mtime)
+    Candidate::from_streams(&stream0, &stream1, body_mtime, entry.org)
 }
 
 fn check_index(dir: &Path) -> ReadResult<()> {
