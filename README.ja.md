@@ -47,7 +47,7 @@ Windows の通知領域や macOS のメニューバーから、アプリをひ�
 | エージェント | 数値の取得元 |
 | --- | --- |
 | **Codex**（CLI とデスクトップアプリ） | Codex がセッションログ `~/.codex/sessions` に書き込む `rate_limits` |
-| **Claude**（デスクトップアプリ） | Claude デスクトップアプリがディスクにキャッシュしている使用量レスポンス |
+| **Claude**（デスクトップアプリ） | キャッシュされた使用量の応答、または `plan-usage-history.json` の最新の記録。後者は週間使用量のみの場合があり、リセット時刻やモデル別の上限は含まれません。 |
 | **Claude Code**（CLI） | `~/.claude.json` の `cachedUsageUtilization` |
 | **Antigravity** | `agy -p /usage --output-format json`（agy 自身のレポート。モデルは呼び出さず、使用枠も消費しません）、または起動中のアプリのローカルサーバ |
 

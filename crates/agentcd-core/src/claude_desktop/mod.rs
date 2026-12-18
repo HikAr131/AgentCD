@@ -1,9 +1,9 @@
-//! Claude Desktop: the `https://claude.ai/api/organizations/<uuid>/usage` responses that its
-//! Chromium network stack cached on disk. Read-only; cookies, storage and credentials are never
-//! opened. Windows uses the blockfile backend, macOS and Linux the simple cache.
+//! Claude Desktop: cached usage responses and local plan usage samples.
+//! Cookies, credentials and locked Chromium SQL databases are never opened.
 
 mod blockfile;
 pub mod body;
+mod history;
 mod simple_cache;
 #[cfg(test)]
 mod tests;
@@ -141,6 +141,7 @@ pub struct ClaudeDesktopReader {
 }
 
 impl ClaudeDesktopReader {
+    /// For the standard Cache/Cache_Data layout, also watch the app's plan history.
     pub fn new(cache_dir: impl Into<PathBuf>) -> ClaudeDesktopReader {
         ClaudeDesktopReader {
             dir: cache_dir.into(),
@@ -154,17 +155,26 @@ impl ClaudeDesktopReader {
         &self.dir
     }
 
-    /// The backend seen by the last read.
+    fn history_path(&self) -> Option<PathBuf> {
+        if !self.dir.ends_with("Cache/Cache_Data") {
+            return None;
+        }
+        Some(self.dir.parent()?.parent()?.join("plan-usage-history.json"))
+    }
+
+    /// The HTTP cache backend seen by the last read, if supported.
     pub fn backend(&self) -> Option<Backend> {
         self.backend
     }
 
-    /// `None` when the folder does not exist.
+    /// `None` when neither the HTTP cache nor the plan history exists.
     pub fn fingerprint(&self) -> Option<CacheFingerprint> {
-        if !self.dir.is_dir() {
+        let history = self.history_path();
+        if !self.dir.is_dir() && !history.as_ref().is_some_and(|p| p.is_file()) {
             return None;
         }
         let mut paths = vec![self.dir.clone()];
+        paths.extend(history);
         match detect_backend(&self.dir) {
             Some(Backend::Blockfile) => paths.extend(blockfile::watched_files(&self.dir)),
             Some(Backend::SimpleCache) => paths.extend(self.simple.remembered_files(&self.dir)),
@@ -174,6 +184,30 @@ impl ClaudeDesktopReader {
     }
 
     pub fn read(&mut self, mode: ScanMode) -> ReadResult<Snapshot> {
+        let http = self.read_http(mode);
+        let Some(path) = self.history_path() else {
+            return http;
+        };
+        match (http, history::read(&path)) {
+            (Ok(full), Ok(sample)) => {
+                // HTTP Date has only second precision. The same response can be
+                // recorded a few milliseconds later in the less detailed history.
+                if sample.observed_ms / 1000 > full.observed_ms / 1000 || full.windows.is_empty() {
+                    Ok(sample)
+                } else {
+                    Ok(full)
+                }
+            }
+            (Ok(full), _) => Ok(full),
+            (_, Ok(sample)) => Ok(sample),
+            (Err(e), Err(other)) if other.is_failure() || e == ReadError::NotInstalled => {
+                Err(other)
+            }
+            (Err(e), _) => Err(e),
+        }
+    }
+
+    fn read_http(&mut self, mode: ScanMode) -> ReadResult<Snapshot> {
         if !self.dir.is_dir() {
             self.reset();
             return Err(ReadError::NotInstalled);

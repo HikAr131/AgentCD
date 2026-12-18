@@ -64,7 +64,7 @@
 AgentCD/
 ├─ Cargo.toml                 workspace：crates/agentcd-core、src-tauri
 ├─ crates/agentcd-core/       純邏輯，不依賴 Tauri；全部讀取器與解析、單元測試與樣本
-│  └─ src/{model,paths,process,codex,claude_desktop/{blockfile,simple_cache,body},claude_code,antigravity/{report,server}}.rs
+│  └─ src/{model,paths,process,codex,claude_desktop/{blockfile,simple_cache,body,history},claude_code,antigravity/{report,server}}.rs
 ├─ src-tauri/                 外殼：托盤、三種窗口、排程、設定、通知、開機自啟、單實例、日誌、診斷、外鏈白名單、WebView2 補裝
 ├─ src/                       Vue 3 介面：一個 index.html，依窗口 label 渲染 panel / orb / settings
 ├─ scripts/                   圖示生成、字型子集化；第三方許可清單的收集腳本排在 P4（首發前必做）
@@ -93,9 +93,10 @@ struct Snapshot { source, origin, observed_ms: i64, plan: Option<String>, window
 - **Claude 桌面版快取**：
   - blockfile（Windows）：掃 `data_1` 的 256 位元組 entry（`key_len` 在 +32、key 在 +96、`data_size[4]` 在 +40、`data_addr[4]` 在 +56），key 的最後一段 URL 必須符合 `https://claude.ai/api/organizations/<uuid>/usage(?…)?`；stream 0 取 `HTTP/1.1 200` 起的 NUL 分隔標頭，stream 1 是 body。CacheAddr：bit31 已初始化、bit28–30 檔案類型（0 外部 `f_%06x`、2/3/4 為 256/1K/4K 區塊檔）、bit16–23 檔號、bit0–15 起始區塊；區塊偏移 = 8192 + 起始 × 區塊大小。
   - simple cache（macOS）：照 agent-speed QUOTAS 4.2。
+  - 2026-12 補充：本機 Windows 桌面版改用 SQLCacheWal3，執行時會獨佔資料庫。另讀 Claude 資料夾的 `plan-usage-history.json`（v2，最多 1 MiB），只取 `samples` 的毫秒時間 `t`、已用百分比 `u.fh`（5 小時）、`u.sd`（每週）。排除未來時間後選最新樣本，百分比須在 0–100。沒有提供的視窗與重設時間留空。與 HTTP 快取比較後使用較新的一整份，時間相同優先用完整回應。
   - body：`content-encoding` 支援 zstd、gzip、br、identity；JSON ≤ 1 MiB；`five_hour` / `seven_day` 的 `utilization` 與 `resets_at`；`limits[]` 裡 `weekly_scoped` 帶 `scope.model.display_name` 的 → `ModelWeek`；`seven_day_opus` / `seven_day_sonnet` 補名稱沒出現過的。`observed_ms` 取 `Date` 標頭。多筆取 `Date` 最新的。
 - **Claude Code 快取**：`$CLAUDE_CONFIG_DIR/.claude.json`，否則 `~/.claude.json`，只讀 `cachedUsageUtilization`（`fetchedAtMs` 是 2000–2100 年的時間、`utilization` 是物件），body 規則同上；檔案 > 64 MiB 不讀。
-- **Claude 兩路合併成一家**：兩路都有時取 `observed_ms` 較新的那份整份用；介面註明來源。
+- **Claude 兩路合併成一家**：每次輪詢先排除已經過一整個額度週期的讀數（5 小時或 7 天），避免用多週前的記錄顯示滿額。兩路都有時取較新的整份讀數。HTTP 日期只精確到秒，同一秒內優先保留含重設時間和較多額度視窗的完整記錄。介面註明來源。
 - **agy 報告**：執行檔依序找 `%LOCALAPPDATA%\agy\bin\agy.exe`（本機實測位置）、`~/.local/bin/agy(.exe)`、PATH 上的 `agy`；先跑 `agy --version`（3 秒、≥ 1.1.11 才繼續，舊版會把斜線命令當提示詞送出、會花額度）；再跑 `agy -p /usage --output-format json --print-timeout 90s`：工作目錄是新建的私有暫存資料夾（跑完刪）、`AGY_CLI_DISABLE_AUTO_UPDATE=true`、標準輸入接空裝置、標準錯誤丟棄、標準輸出上限 1 MiB、100 秒逾時；Windows 用 Job Object 確保子孫行程一起結束，暫存資料夾放擋開瀏覽器的 `open.cmd`、`xdg-open.cmd`（`@exit /b 1`）並設 `BROWSER`；macOS 放 `open`、`xdg-open`（`exit 1`）。輸出要 `status == "SUCCESS"`、`command.name == "usage"`、`command.data.groups[].buckets[]`。
 - **agy 本機伺服器**：daemon 檔的 `pid` 還活著才用；`POST http://127.0.0.1:<httpPort>/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary`，標頭 `Connect-Protocol-Version: 1`、`Content-Type: application/json`、`X-Codeium-Csrf-Token`，body `{"forceRefresh":true}`，2 秒逾時，只連 127.0.0.1、不跟隨轉址。有伺服器就不跑報告。
 - **行程偵測**（只看名稱與路徑，不讀環境變數或記憶體）：`codex`（含桌面版 `Codex.exe` / `Codex.app`）、`claude`、`agy` / `language_server*`（路徑含 antigravity）；自己啟動的 agy 不算。
@@ -105,7 +106,7 @@ struct Snapshot { source, origin, observed_ms: i64, plan: Option<String>, window
 | 來源 | 何時讀 |
 |---|---|
 | Codex | 每 30 秒看最新幾個 rollout 檔的修改時間，有變才解析 |
-| Claude 桌面版 | 每 60 秒看 `data_1` / 快取資料夾修改時間；有變才重掃（記住上次命中的區塊，先看它們）；至少每 10 分鐘全掃一次 |
+| Claude 桌面版 | 每 60 秒檢查 HTTP 快取和 `plan-usage-history.json` 的變化；有變才重掃（記住上次命中的區塊，先看它們）；至少每 10 分鐘全掃一次 |
 | Claude Code | 每 60 秒看 `.claude.json` 修改時間 |
 | agy | 啟動時一次；之後只在「有 agy / Antigravity 行程在跑」時每 5 分鐘一次、面板打開且上次超過 2 分鐘時一次、某個視窗的重置時間剛過時一次、都沒有時每 3 小時保底一次；失敗後等 15 分鐘；同時只跑一個（`src-tauri/src/app/agy_schedule.rs`） |
 

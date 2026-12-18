@@ -62,6 +62,51 @@ fn missing_and_empty_folders() {
 }
 
 #[test]
+fn history_alone_and_alongside_an_http_cache() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("Cache/Cache_Data");
+    let mut reader = ClaudeDesktopReader::new(&dir);
+    let file = tmp.path().join("plan-usage-history.json");
+    let write_sample = |t: i64| {
+        fs::write(
+            &file,
+            json!({"version":2, "samples":[
+                {"t":t, "u":{"sd":10}},
+                {"t":t-1000, "u":{"sd":50,"fh":70}}
+            ]})
+            .to_string(),
+        )
+        .unwrap();
+    };
+    assert!(reader.fingerprint().is_none());
+    write_sample(DATE_NEW_MS);
+    assert!(reader.fingerprint().is_some());
+    let s = reader.read(ScanMode::Full).unwrap();
+    assert_eq!(s.windows.len(), 1);
+    assert_eq!(s.windows[0].used_percent, 10.0);
+    assert_eq!(s.observed_ms, DATE_NEW_MS);
+
+    fs::create_dir_all(&dir).unwrap();
+    let mut cache = Cache::new();
+    cache.add(
+        &bf::key(""),
+        &info(DATE_NEW, "identity"),
+        &usage_body(15.0, 1.0),
+        0,
+    );
+    cache.write(&dir);
+    let full = reader.read(ScanMode::Quick).unwrap();
+    assert_eq!(full.windows.len(), 2);
+    assert!(full.windows[0].resets_at_ms.is_some());
+    write_sample(DATE_NEW_MS + 250);
+    assert_eq!(reader.read(ScanMode::Quick).unwrap(), full);
+    write_sample(DATE_NEW_MS + 1000);
+    assert_eq!(reader.read(ScanMode::Quick).unwrap().windows.len(), 1);
+    fs::write(&file, b"{").unwrap();
+    assert_eq!(reader.read(ScanMode::Full).unwrap(), full);
+}
+
+#[test]
 fn blockfile_zstd_entry() {
     let tmp = tempfile::tempdir().unwrap();
     let mut cache = Cache::new();

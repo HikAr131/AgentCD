@@ -10,7 +10,7 @@
 //! | [`model`] | shared types (UI contract, PLAN 4.3) | [`Snapshot`], [`QuotaWindow`], [`sort_windows`] |
 //! | [`paths`] | default locations per platform | [`Paths::detect`], [`paths::find_agy`] |
 //! | [`codex`] | `~/.codex` rollouts | [`CodexReader::read`], [`codex::read`], [`codex::fingerprint`] |
-//! | [`claude_desktop`] | Claude Desktop's HTTP cache (blockfile on Windows, simple cache elsewhere) | [`ClaudeDesktopReader::read`], `fingerprint` |
+//! | [`claude_desktop`] | Claude Desktop's HTTP cache and local plan history | [`ClaudeDesktopReader::read`], `fingerprint` |
 //! | [`claude_code`] | `.claude.json` `cachedUsageUtilization` | [`ClaudeCodeReader::read`], [`claude_code::plan_hint`] |
 //! | [`antigravity`] | loopback server, else agy's `/usage` report | [`antigravity::read_server`], [`AgyRunner::run`] |
 //! | [`process`] | running agents by executable name | [`process::running_agents`] |

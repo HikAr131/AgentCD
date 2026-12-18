@@ -47,7 +47,7 @@ Codex、Claude、Antigravity 的用量還剩多少、什麼時候恢復，<br>
 | 助手 | 數字從哪裡來 |
 | --- | --- |
 | **Codex**（CLI 與桌面 App） | Codex 寫在工作階段記錄裡的 `rate_limits`，位於 `~/.codex/sessions` |
-| **Claude**（桌面 App） | Claude 桌面 App 快取在磁碟上的用量回應 |
+| **Claude**（桌面 App） | 本機快取的用量回應或 `plan-usage-history.json` 的最新記錄。後者可能只有每週用量，沒有重設時間或個別模型的額度。 |
 | **Claude Code**（CLI） | `~/.claude.json` 裡的 `cachedUsageUtilization` |
 | **Antigravity** | `agy -p /usage --output-format json`（agy 自己的報告，不呼叫模型、不消耗額度），或正在執行的 App 的本機伺服器 |
 

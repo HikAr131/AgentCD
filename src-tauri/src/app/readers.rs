@@ -86,8 +86,14 @@ struct Claude {
 
 impl Claude {
     /// The desktop result to use this round: a failure falls back to the last good snapshot.
-    fn desktop_for_round(&mut self, forced: bool) -> Option<ReadResult<Snapshot>> {
-        let result = self.read_desktop(forced)?;
+    fn desktop_for_round(&mut self, context: PollContext) -> Option<ReadResult<Snapshot>> {
+        let result = self
+            .read_desktop(context.forced)?
+            .and_then(|s| current_claude(s, context.now_ms));
+        self.last_good_desktop = self
+            .last_good_desktop
+            .take()
+            .and_then(|s| current_claude(s, context.now_ms).ok());
         Some(keep_good(result, &mut self.last_good_desktop))
     }
 
@@ -111,7 +117,7 @@ impl Claude {
             .last_full
             .is_none_or(|at| at.elapsed() >= CLAUDE_FULL_SCAN);
         let changed = fingerprint != self.last_fingerprint;
-        if !(forced || full_due || changed) {
+        if !(forced || full_due || changed) && self.last_desktop.is_some() {
             return self.last_desktop.clone();
         }
         let mode = if forced || full_due {
@@ -123,8 +129,12 @@ impl Claude {
             self.last_full = Some(Instant::now());
         }
         let result = reader.read(mode);
-        self.last_fingerprint = reader.fingerprint();
-        self.last_desktop = Some(result.clone());
+        // A write during the read must still wake the next poll.
+        self.last_fingerprint = fingerprint;
+        self.last_desktop = match &result {
+            Err(e) if e.is_failure() => None,
+            _ => Some(result.clone()),
+        };
         Some(result)
     }
 }
@@ -150,7 +160,21 @@ fn keep_good(
 /// The newer of two results; a value beats an error, a failure beats "nothing there".
 fn newer(a: Option<ReadResult<Snapshot>>, b: Option<ReadResult<Snapshot>>) -> ReadResult<Snapshot> {
     match (a, b) {
-        (Some(Ok(x)), Some(Ok(y))) => Ok(if y.observed_ms > x.observed_ms { y } else { x }),
+        (Some(Ok(x)), Some(Ok(y))) => {
+            // A Desktop sample and a detailed CLI response can refer to the same second.
+            let score = |s: &Snapshot| {
+                (
+                    s.observed_ms / 1000,
+                    s.windows
+                        .iter()
+                        .filter(|w| w.resets_at_ms.is_some())
+                        .count(),
+                    s.windows.len(),
+                    s.observed_ms,
+                )
+            };
+            Ok(if score(&y) > score(&x) { y } else { x })
+        }
         (Some(Ok(x)), _) | (_, Some(Ok(x))) => Ok(x),
         (Some(Err(x)), Some(Err(y))) => {
             if x.is_failure() {
@@ -166,6 +190,20 @@ fn newer(a: Option<ReadResult<Snapshot>>, b: Option<ReadResult<Snapshot>>) -> Re
     }
 }
 
+// A snapshot at least one entire window old says nothing about its current quota.
+// Recheck even cached reads, so an idle client can age out without any file writes.
+fn current_claude(mut snapshot: Snapshot, now_ms: i64) -> ReadResult<Snapshot> {
+    let age = now_ms.saturating_sub(snapshot.observed_ms);
+    snapshot.windows.retain(|w| {
+        w.minutes
+            .is_some_and(|minutes| age < i64::from(minutes) * 60_000)
+    });
+    if snapshot.windows.is_empty() {
+        return Err(ReadError::NoData);
+    }
+    Ok(snapshot)
+}
+
 impl SourceReader for Claude {
     fn source(&self) -> SourceId {
         SourceId::Claude
@@ -174,8 +212,12 @@ impl SourceReader for Claude {
         CLAUDE_TICK
     }
     fn poll(&mut self, context: PollContext) -> Outcome {
-        let desktop = self.desktop_for_round(context.forced);
-        let code = self.code.as_mut().map(|reader| reader.read(context.forced));
+        let desktop = self.desktop_for_round(context);
+        let code = self.code.as_mut().map(|reader| {
+            reader
+                .read(context.forced)
+                .and_then(|s| current_claude(s, context.now_ms))
+        });
         let hint = self.plan_hint();
         outcome(SourceId::Claude, newer(desktop, code), hint)
     }
@@ -318,6 +360,102 @@ mod tests {
     use super::*;
     use agentcd_core::Origin;
 
+    #[test]
+    fn desktop_history_replaces_an_obsolete_cli_snapshot_and_tracks_updates() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = tmp.path().join("Cache/Cache_Data");
+        std::fs::create_dir_all(&cache).unwrap();
+        std::fs::write(cache.join("index"), "SQLCacheWal3").unwrap();
+        std::fs::write(cache.join("sqldb0"), []).unwrap();
+        let code = tmp.path().join(".claude.json");
+        let history = tmp.path().join("plan-usage-history.json");
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        let old = now_ms - 83 * 86_400_000_i64;
+        let cli = serde_json::json!({"cachedUsageUtilization":{
+            "fetchedAtMs":old, "utilization":{"seven_day":{
+                "utilization":90, "resets_at":"2026-11-27T13:55:00Z"
+            }}
+        }});
+        std::fs::write(&code, cli.to_string()).unwrap();
+        let mut reader = Claude {
+            desktop: Some(ClaudeDesktopReader::new(cache)),
+            code: Some(ClaudeCodeReader::new(code)),
+            ..Claude::default()
+        };
+        let context = PollContext {
+            now_ms,
+            forced: false,
+            panel_opened: false,
+            running: true,
+        };
+        for used in [1, 12] {
+            let sample = serde_json::json!({"version":2,"samples":[
+                {"t":now_ms - 100, "org":"example", "u":{"sd":used}}
+            ]});
+            std::fs::write(&history, sample.to_string()).unwrap();
+            let result = reader.poll(context);
+            let Outcome::Found {
+                origin,
+                observed_ms,
+                windows,
+                ..
+            } = result
+            else {
+                panic!("{result:?}");
+            };
+            assert_eq!(origin, Origin::ClaudeDesktopCache);
+            assert_eq!(observed_ms, now_ms - 100);
+            assert_eq!(windows.len(), 1);
+            assert_eq!(windows[0].remaining_percent(), f64::from(100 - used));
+            assert_eq!(windows[0].resets_at_ms, None);
+        }
+        std::fs::write(&history, b"{").unwrap();
+        assert!(
+            matches!(reader.poll(context), Outcome::Found { observed_ms, .. } if observed_ms == now_ms-100)
+        );
+        let later = PollContext {
+            now_ms: now_ms + 7 * 86_400_000,
+            ..context
+        };
+        assert!(reader.last_desktop.is_none());
+        assert!(matches!(reader.poll(later), Outcome::Failed(_)));
+        std::fs::write(&history, r#"{"version":2,"samples":[]}"#).unwrap();
+        assert!(matches!(reader.poll(context), Outcome::NoData));
+    }
+
+    #[test]
+    fn windows_age_out_individually_even_without_a_reset_time() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = tmp.path().join("Cache/Cache_Data");
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        let sample = serde_json::json!({"version":2,"samples":[
+            {"t":now_ms, "u":{"sd":70,"fh":25}}
+        ]});
+        std::fs::write(
+            tmp.path().join("plan-usage-history.json"),
+            sample.to_string(),
+        )
+        .unwrap();
+        let mut reader = Claude {
+            desktop: Some(ClaudeDesktopReader::new(cache)),
+            ..Claude::default()
+        };
+        let mut context = PollContext {
+            now_ms,
+            forced: true,
+            panel_opened: false,
+            running: false,
+        };
+        assert!(matches!(reader.poll(context), Outcome::Found { windows, .. } if windows.len()==2));
+        context.forced = false;
+        context.now_ms += 5 * 3_600_000;
+        assert!(
+            matches!(reader.poll(context), Outcome::Found { windows, .. } if windows.len()==1 && windows[0].used_percent == 70.0)
+        );
+        context.now_ms = now_ms + 7 * 86_400_000;
+        assert!(matches!(reader.poll(context), Outcome::NoData));
+    }
+
     fn snap(observed_ms: i64, origin: Origin) -> Snapshot {
         Snapshot {
             source: SourceId::Claude,
@@ -347,6 +485,28 @@ mod tests {
             keep_good(Err(ReadError::Timeout), &mut last),
             Err(ReadError::Timeout)
         ));
+    }
+
+    #[test]
+    fn same_second_prefers_reset_times_over_a_partial_sample() {
+        let mut cli = snap(1000, Origin::ClaudeCodeCache);
+        let mut desktop = snap(1250, Origin::ClaudeDesktopCache);
+        let mut window = agentcd_core::QuotaWindow {
+            kind: agentcd_core::WindowKind::SevenDay,
+            name: None,
+            minutes: Some(10080),
+            used_percent: 5.0,
+            resets_at_ms: None,
+        };
+        desktop.windows.push(window.clone());
+        window.resets_at_ms = Some(86400000);
+        cli.windows.push(window);
+        assert_eq!(
+            newer(Some(Ok(desktop.clone())), Some(Ok(cli.clone()))),
+            Ok(cli.clone())
+        );
+        desktop.observed_ms = 2000;
+        assert_eq!(newer(Some(Ok(desktop.clone())), Some(Ok(cli))), Ok(desktop));
     }
 
     #[test]

@@ -302,8 +302,14 @@ fn apply(state: &mut SourceState, outcome: Outcome) {
             state.error = None;
         }
         Outcome::Failed(error) => {
-            // Keep showing the last good values with their age; only an empty source turns red.
-            if state.status != Status::Ok {
+            // Claude already retains good values in its reader until their windows age out.
+            if state.id == SourceId::Claude {
+                state.windows.clear();
+                state.origin = None;
+                state.observed_ms = None;
+                state.plan = None;
+            }
+            if state.status != Status::Ok || state.id == SourceId::Claude {
                 state.status = Status::Error;
             }
             state.error = Some(error);
@@ -421,6 +427,26 @@ mod tests {
         );
         apply(&mut state, found(41.0));
         assert!(state.error.is_none());
+    }
+
+    #[test]
+    fn expired_claude_values_are_not_restored_after_a_read_failure() {
+        let mut state = SourceState::new(SourceId::Claude, true);
+        let mut previous = found(80.0);
+        if let Outcome::Found { origin, .. } = &mut previous {
+            *origin = Origin::ClaudeDesktopCache;
+        }
+        apply(&mut state, previous);
+        apply(
+            &mut state,
+            Outcome::Failed(ErrorInfo {
+                kind: ErrorKind::App,
+                code: "format".into(),
+            }),
+        );
+        assert_eq!(state.status, Status::Error);
+        assert!(state.windows.is_empty());
+        assert!(state.observed_ms.is_none());
     }
 
     #[test]
