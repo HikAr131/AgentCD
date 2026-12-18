@@ -16,8 +16,7 @@ pub struct UiState {
     pub tray_rect: Option<Rect>,
     pub panel_anchor: Option<Anchor>,
     pub panel_hidden_at: Option<Instant>,
-    pub orb_position: Option<(f64, f64)>,
-    pub orb_saved_position: Option<(f64, f64)>,
+    pub main_normal: Option<super::window_state::Main>,
     pub last_diagnostics: Option<PathBuf>,
 }
 
@@ -26,6 +25,7 @@ pub struct Shared {
     pub settings: Mutex<Settings>,
     pub ui: Mutex<UiState>,
     pub monitor: Monitor,
+    pub notifier: Mutex<crate::app::notify::Notifier>,
 }
 
 pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {

@@ -1,4 +1,5 @@
-import { computed, ref, shallowRef } from "vue";
+import timing from "../logic/timing.json";
+import { computed, ref, shallowRef, watch } from "vue";
 import * as host from "./commands";
 import { describeFailure, type CommandFailure } from "./host";
 import type { AppState, Settings, SettingsPatch, SourceId, SourceState } from "./contract";
@@ -22,14 +23,30 @@ export const anyRefreshing = computed(() => sources.value.some((item) => item.en
 
 function applyState(next: AppState) {
   const current = appState.value;
-  if (!current || next.updatedMs >= current.updatedMs) appState.value = next;
+  if (!current || next.updatedMs >= current.updatedMs) {
+    appState.value = next;
+    tick();
+  }
 }
 
 let tickTimer: ReturnType<typeof setTimeout> | undefined;
 export function tick() {
   now.value = Date.now();
   clearTimeout(tickTimer);
-  tickTimer = setTimeout(tick, 60_000 - (now.value % 60_000) + 250);
+  let delay = 60_000 - (now.value % 60_000) + 250;
+  const pause = settings.value?.pause;
+  if (pause?.mode === "until" && pause.untilMs > now.value)
+    delay = Math.min(delay, pause.untilMs - now.value);
+  for (const source of enabledSources.value) {
+    for (const end of [
+      source.observedMs && source.observedMs + timing.freshMs + 1,
+      source.observedMs && source.observedMs + timing.forecastMs + 1,
+      ...source.windows.map((w) => w.resetsAtMs),
+    ]) {
+      if (end && end > now.value) delay = Math.min(delay, end - now.value);
+    }
+  }
+  tickTimer = setTimeout(tick, delay);
 }
 
 let connected: Promise<void> | null = null;
@@ -44,6 +61,7 @@ export function connect(): Promise<void> {
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", tick);
     disposers.push(
+      watch(() => settings.value?.pause, tick),
       () => document.removeEventListener("visibilitychange", onVisible),
       () => window.removeEventListener("focus", tick),
       await host.onState(applyState),
@@ -80,7 +98,7 @@ export async function updateSettings(patch: SettingsPatch): Promise<void> {
       ...previous,
       ...patch,
       sources: { ...previous.sources, ...(patch.sources ?? {}) },
-      schemaVersion: 1,
+      schemaVersion: 2,
     };
   try {
     const next = await host.patchSettings(patch);

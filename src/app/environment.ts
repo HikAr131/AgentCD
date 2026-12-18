@@ -25,7 +25,7 @@ export function resolveView(): View {
 /** First settings page for a browser preview (?page=); the shell sends navigate events instead. */
 export function initialSettingsPage(): SettingsPage {
   const page = new URLSearchParams(window.location.search).get("page");
-  return SETTINGS_PAGES.includes(page as SettingsPage) ? (page as SettingsPage) : "general";
+  return SETTINGS_PAGES.includes(page as SettingsPage) ? (page as SettingsPage) : "overview";
 }
 
 export const isMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform || navigator.userAgent);
@@ -45,13 +45,14 @@ export function bindPreferences() {
     settings,
     (next) => {
       applyAppearance(next?.appearance);
-      languagePreference.value = next?.language ?? "system";
+      languagePreference.value = next?.language ?? "zh-CN";
     },
     { immediate: true },
   );
 }
 
 export const currentWindow = {
+  toggleMaximize: () => (nativeHost ? getCurrentWindow().toggleMaximize() : Promise.resolve()),
   minimize: () => (nativeHost ? getCurrentWindow().minimize() : Promise.resolve()),
   close: () => (nativeHost ? getCurrentWindow().close() : Promise.resolve()),
   startDragging: () => (nativeHost ? getCurrentWindow().startDragging() : Promise.resolve()),

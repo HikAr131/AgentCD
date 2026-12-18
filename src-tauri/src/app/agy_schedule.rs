@@ -1,7 +1,7 @@
 //! When the Antigravity usage report is worth running. Each run starts `agy` for several seconds,
 //! so it runs at launch, when asked, when the panel opens, while Antigravity is in use, and right
 //! after a window resets — and backs off after a failure.
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const REPORT_GAP: Duration = Duration::from_secs(30);
 const PANEL_GAP: Duration = Duration::from_secs(120);
@@ -11,8 +11,8 @@ const FAILURE_GAP: Duration = Duration::from_secs(900);
 
 #[derive(Debug, Default, Clone)]
 pub struct AgySchedule {
-    last_run_ms: Option<i64>,
-    last_report_ms: Option<i64>,
+    last_run: Option<(i64, Instant)>,
+    last_report: Option<Instant>,
     last_failed: bool,
     /// Reset times of the windows in the last successful report.
     resets: Vec<i64>,
@@ -35,10 +35,10 @@ impl AgySchedule {
         if trigger.forced {
             return true;
         }
-        let Some(last) = self.last_run_ms else {
+        let Some((last, started)) = self.last_run else {
             return true;
         };
-        let since = elapsed(last, trigger.now_ms);
+        let since = elapsed(last, trigger.now_ms).max(started.elapsed());
         if self.last_failed {
             return since >= FAILURE_GAP;
         }
@@ -52,17 +52,23 @@ impl AgySchedule {
             || since >= IDLE_GAP
     }
 
-    pub fn report_due(&self, now_ms: i64) -> bool {
-        self.last_report_ms
-            .is_none_or(|last| elapsed(last, now_ms) >= REPORT_GAP)
+    // The reader also supplies UTC for reset scheduling. Only real elapsed
+    // time can release the CLI cooldown, even across a system clock edit.
+    pub fn report_due(&self, _now_ms: i64) -> bool {
+        self.report_due_at(Instant::now())
     }
 
-    pub fn record_report(&mut self, now_ms: i64) {
-        self.last_report_ms = Some(now_ms);
+    fn report_due_at(&self, now: Instant) -> bool {
+        self.last_report
+            .is_none_or(|last| now.saturating_duration_since(last) >= REPORT_GAP)
+    }
+
+    pub fn record_report(&mut self, _now_ms: i64) {
+        self.last_report = Some(Instant::now());
     }
 
     pub fn record(&mut self, now_ms: i64, success: bool, resets: Vec<i64>) {
-        self.last_run_ms = Some(now_ms);
+        self.last_run = Some((now_ms, Instant::now()));
         self.last_failed = !success;
         if success {
             self.resets = resets;
@@ -131,8 +137,27 @@ mod tests {
         assert!(schedule.report_due(T0 + 1_000));
 
         schedule.record_report(T0 + 2_000);
-        assert!(!schedule.report_due(T0 + 31_999));
-        assert!(schedule.report_due(T0 + 32_000));
+        let finished = schedule.last_report.unwrap();
+        assert!(!schedule.report_due_at(finished + Duration::from_millis(29_999)));
+        assert!(schedule.report_due_at(finished + Duration::from_secs(30)));
+    }
+
+    #[test]
+    fn manual_report_cooldown_survives_clock_rollback() {
+        let mut schedule = AgySchedule::default();
+        schedule.record_report(T0);
+        let earlier = T0 - 3_600_000;
+        assert!(schedule.due(Trigger {
+            forced: true,
+            ..at(earlier)
+        }));
+        assert!(!schedule.report_due(earlier));
+        assert!(!schedule.report_due(T0 + 3_600_000));
+        // Model thirty real seconds without waiting or changing the OS clock.
+        schedule.last_report = Some(Instant::now() - REPORT_GAP);
+        assert!(schedule.report_due(earlier + 30_000));
+        schedule.record_report(earlier + 30_000);
+        assert!(!schedule.report_due(earlier + 30_001));
     }
 
     #[test]

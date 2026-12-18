@@ -2,87 +2,54 @@ pub mod app;
 pub mod commands;
 
 use app::{
+    history::History,
     i18n,
     monitor::{AppState, Monitor, Status},
-    notify::{Notice, Notifier},
+    notify::Notifier,
     paths, readers, settings,
     state::{lock, Shared, UiState},
     toast, tray, updater, windows,
 };
-use std::{
-    sync::{Arc, Mutex},
-    time::Duration,
-};
+use std::{sync::Mutex, time::Duration};
 use tauri::{AppHandle, Emitter, Manager, RunEvent};
 
 const PROCESS_SCAN: Duration = Duration::from_secs(15);
-const CLOCK_TICK: Duration = Duration::from_secs(30);
+const CLOCK_TICK: Duration = Duration::from_secs(1);
 
-fn send_notices(app: &AppHandle, notices: Vec<Notice>) {
-    if notices.is_empty() {
-        return;
-    }
-    let settings = app.state::<Shared>().settings();
-    let lang = i18n::resolve(settings.language);
-    let now = chrono::Utc::now().timestamp_millis();
-    for notice in notices {
-        let (title, body) = match &notice {
-            Notice::Reset { source, window } if settings.notify_reset => {
-                i18n::reset_notice(lang, *source, &i18n::window_label(lang, window))
-            }
-            Notice::Low {
-                source,
-                window,
-                remaining,
-            } if settings.notify_low => {
-                let reset = window
-                    .resets_at_ms
-                    .map(|at| i18n::reset_long(lang, settings.reset_style, at, now));
-                i18n::low_notice(
-                    lang,
-                    *source,
-                    &i18n::window_label(lang, window),
-                    *remaining,
-                    reset.as_deref(),
-                )
-            }
-            _ => continue,
-        };
-        toast::show(app, &title, &body);
-    }
-}
-
-fn on_state(app: &AppHandle, notifier: &Mutex<Notifier>, state: &AppState) {
+fn on_state(app: &AppHandle, state: &AppState) {
     let _ = app.emit("agentcd://state", state);
-    // Development builds can mirror the state to a file for end-to-end checks.
-    #[cfg(debug_assertions)]
-    if let Some(path) = std::env::var_os("AGENTCD_DUMP_STATE") {
-        let _ = std::fs::write(path, serde_json::to_vec_pretty(state).unwrap_or_default());
-    }
     tray::update(app, state);
     app::taskbar::refresh(app);
-    let settings = app.state::<Shared>().settings();
-    let now = chrono::Utc::now().timestamp_millis();
-    let mut notices = Vec::new();
-    {
-        let mut notifier = lock(notifier);
-        for source in &state.sources {
-            if !source.enabled {
-                notifier.forget(source.id);
-            } else if source.status == Status::Ok {
-                notices.extend(notifier.observe(
-                    source.id,
-                    &source.windows,
-                    u32::from(settings.low_threshold),
-                    now,
-                ));
-            }
-        }
-    }
-    send_notices(app, notices);
 }
 
-fn start_background(app: &AppHandle, notifier: Arc<Mutex<Notifier>>) {
+fn on_read(app: &AppHandle, source: &app::monitor::SourceState, started_ms: i64) {
+    let shared = app.state::<Shared>();
+    let history = app.state::<History>();
+    let settings = lock(&shared.settings);
+    if !settings.sources.enabled(source.id) {
+        return;
+    }
+    let now = chrono::Utc::now().timestamp_millis();
+    lock(&shared.notifier).observe(source, &settings, now);
+    drop(settings);
+    match (source.status, source.origin, source.observed_ms) {
+        (Status::Ok, Some(origin), Some(observed_ms)) if source.is_fresh(now) => {
+            history.observe(
+                &agentcd_core::Snapshot {
+                    source: source.id,
+                    origin,
+                    observed_ms,
+                    plan: source.plan.clone(),
+                    windows: source.windows.clone(),
+                },
+                started_ms,
+            );
+        }
+        _ => history.interrupt(source.id),
+    }
+}
+
+fn start_background(app: &AppHandle) {
     let handle = app.clone();
     std::thread::Builder::new()
         .name("agentcd-processes".into())
@@ -98,17 +65,18 @@ fn start_background(app: &AppHandle, notifier: Arc<Mutex<Notifier>>) {
     let handle = app.clone();
     std::thread::Builder::new()
         .name("agentcd-clock".into())
-        .spawn(move || loop {
-            std::thread::sleep(CLOCK_TICK);
-            let shared = handle.state::<Shared>();
-            let now = chrono::Utc::now().timestamp_millis();
-            // Each reader notices a passed reset on its own cadence (agy's schedule does it without
-            // skipping its failure back-off), so a reset only needs telling here.
-            let notices = lock(&notifier).tick(now);
-            send_notices(&handle, notices);
-            tray::update(&handle, &shared.monitor.snapshot());
-            app::taskbar::refresh(&handle);
-            windows::save_orb_position(&handle);
+        .spawn(move || {
+            let mut last = std::time::Instant::now();
+            loop {
+                std::thread::sleep(CLOCK_TICK);
+                let shared = handle.state::<Shared>();
+                app::notify::tick(&handle);
+                if last.elapsed() >= Duration::from_secs(30) || tray::expired(&handle) {
+                    last = std::time::Instant::now();
+                    tray::update(&handle, &shared.monitor.snapshot());
+                    app::taskbar::refresh(&handle);
+                }
+            }
         })
         .expect("spawn clock");
 }
@@ -174,6 +142,7 @@ pub fn run() {
     let shared = Shared {
         data,
         settings: Mutex::new(current),
+        notifier: Mutex::new(Notifier::default()),
         ui: Mutex::new(UiState::default()),
         monitor,
     };
@@ -200,8 +169,10 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             let handle = app.handle().clone();
-            windows::create_panel(&handle)?;
             let settings = handle.state::<Shared>().settings();
+            handle.manage(History::new(paths::data_dir(), &settings, handle.clone()));
+            windows::create_panel(&handle)?;
+            app::orb::start(&handle);
             if settings.orb_visible {
                 windows::set_orb_visible(&handle, true);
             }
@@ -224,20 +195,27 @@ pub fn run() {
             }));
             app::taskbar::refresh(&handle);
 
-            let notifier = Arc::new(Mutex::new(Notifier::default()));
             let listener_handle = handle.clone();
-            let listener_notifier = notifier.clone();
+            let read_handle = handle.clone();
             let shared = handle.state::<Shared>();
             shared
                 .monitor
-                .set_listener(move |state| on_state(&listener_handle, &listener_notifier, state));
+                .on_read(move |source, started| on_read(&read_handle, source, started));
+            shared
+                .monitor
+                .set_listener(move |state| on_state(&listener_handle, state));
             for reader in readers::all(shared.monitor.pid_registry()) {
                 shared.monitor.spawn(reader);
             }
-            start_background(&handle, notifier);
+            start_background(&handle);
+            #[cfg(windows)]
+            let accepted = updater::finish_startup(&handle, &update_startup);
+            #[cfg(not(windows))]
+            let accepted = true;
+            commands::complete_handoff(accepted)?;
 
             if first_run && !autostarted {
-                let _ = settings::save(&shared.data, &settings);
+                let _ = commands::persist(&shared.data, &settings);
                 windows::show_panel(&handle, None);
                 toast::show(
                     &handle,
@@ -247,14 +225,15 @@ pub fn run() {
             }
             #[cfg(windows)]
             commands::repair_login_item(&handle);
-            // Tray and readers are up: only now may the previous version step aside.
-            #[cfg(windows)]
-            updater::finish_startup(&handle, &update_startup);
             updater::spawn_auto_check(&handle);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::state_get,
+            commands::insights_get,
+            commands::history_query,
+            commands::history_clear,
+            commands::orb_interaction,
             commands::refresh,
             commands::settings_get,
             commands::settings_patch,
@@ -287,6 +266,8 @@ pub fn run() {
             api.prevent_exit();
         }
         RunEvent::Exit => {
+            app.state::<Shared>().monitor.stop();
+            app.state::<History>().shutdown();
             windows::save_orb_position(app);
             // The readout is a child of Explorer's taskbar: remove it before the process goes.
             if let Some(taskbar) = app.try_state::<app::taskbar::Taskbar>() {

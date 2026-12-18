@@ -416,7 +416,7 @@ mod tests {
         assert_eq!(rx.recv().unwrap().0, STATUS_PATH);
         assert_eq!(s.windows.len(), 1);
         assert_eq!(s.windows[0].name.as_deref(), Some("Gemini 4 Neon"));
-        assert_eq!(s.windows[0].kind, WindowKind::FiveHour);
+        assert_eq!(s.windows[0].kind, WindowKind::Other);
         assert_eq!(s.plan.as_deref(), Some("Google AI Pro"));
     }
 

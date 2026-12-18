@@ -1,7 +1,7 @@
 //! The tray / menu bar item: a ring for the tightest quota, a three-line tooltip and a menu.
 use crate::app::{
     i18n::{self, Lang},
-    monitor::{AppState, SourceState, Status},
+    monitor::{AppState, SourceState},
     notify::remaining_percent,
     placement::Rect,
     state::Shared,
@@ -9,6 +9,7 @@ use crate::app::{
     windows,
 };
 use agentcd_core::QuotaWindow;
+use std::sync::atomic::{AtomicI64, Ordering};
 use tauri::{
     image::Image,
     menu::{Menu, MenuItem, PredefinedMenuItem},
@@ -17,10 +18,36 @@ use tauri::{
 };
 
 const TRAY_ID: &str = "agentcd";
+static NEXT_EXPIRY: AtomicI64 = AtomicI64::new(i64::MAX);
+
+fn next_expiry(state: &AppState, now: i64) -> i64 {
+    state
+        .sources
+        .iter()
+        .filter(|source| source.is_fresh(now))
+        .flat_map(|source| {
+            source
+                .windows
+                .iter()
+                .filter(|window| window.is_current(now))
+                .filter_map(|window| window.resets_at_ms)
+                .chain(
+                    source
+                        .observed_ms
+                        .map(|at| at.saturating_add(agentcd_core::analytics::STALE_MS + 1)),
+                )
+        })
+        .min()
+        .unwrap_or(i64::MAX)
+}
+
+pub fn expired(_app: &AppHandle) -> bool {
+    chrono::Utc::now().timestamp_millis() >= NEXT_EXPIRY.load(Ordering::Relaxed)
+}
 
 /// The window that runs out first among those that have not reset yet.
 pub fn tightest(source: &SourceState, now_ms: i64) -> Option<&QuotaWindow> {
-    if !source.enabled || source.status != Status::Ok {
+    if !source.is_fresh(now_ms) {
         return None;
     }
     tightest_window(&source.windows, now_ms)
@@ -32,23 +59,21 @@ pub(super) fn tightest_window<'a>(
 ) -> Option<&'a QuotaWindow> {
     windows
         .into_iter()
-        .filter(|window| window.resets_at_ms.is_none_or(|at| at > now_ms))
-        .max_by(|a, b| a.used_percent.total_cmp(&b.used_percent))
+        .filter(|window| window.is_current(now_ms))
+        .min_by(|a, b| {
+            b.used_percent
+                .partial_cmp(&a.used_percent)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| b.resets_at_ms.cmp(&a.resets_at_ms))
+        })
 }
 
-/// Remaining percent of a source's tightest window; 100 when every window has reset.
+/// A scheduled reset alone never establishes a fresh reading.
 pub fn source_remaining(source: &SourceState, now_ms: i64) -> Option<u32> {
-    if !source.enabled || source.status != Status::Ok || source.windows.is_empty() {
-        return None;
-    }
-    Some(
-        tightest(source, now_ms)
-            .map(remaining_percent)
-            .unwrap_or(100),
-    )
+    tightest(source, now_ms).map(remaining_percent)
 }
 
-fn tone(remaining: Option<u32>, threshold: u32) -> Tone {
+pub(super) fn tone(remaining: Option<u32>, threshold: u32) -> Tone {
     match remaining {
         None => Tone::Unknown,
         Some(0) => Tone::Empty,
@@ -100,9 +125,55 @@ fn build_menu(app: &AppHandle, lang: Lang, orb_visible: bool) -> tauri::Result<M
         None::<&str>,
     )?;
     let settings = MenuItem::with_id(app, "settings", text.settings, true, None::<&str>)?;
+    let overview = MenuItem::with_id(app, "overview", text.overview, true, None::<&str>)?;
+    let history = MenuItem::with_id(app, "history", text.history, true, None::<&str>)?;
+    let habits = MenuItem::with_id(app, "habits", text.habits, true, None::<&str>)?;
+    let notifications =
+        MenuItem::with_id(app, "notifications", text.notifications, true, None::<&str>)?;
+    let group = PredefinedMenuItem::separator(app)?;
     let separator = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", text.quit, true, None::<&str>)?;
-    Menu::with_items(app, &[&open, &orb, &settings, &separator, &quit])
+    if app.state::<Shared>().settings().edge_auto_hide {
+        let expand = MenuItem::with_id(
+            app,
+            "disable_edge_hide",
+            text.disable_edge_hide,
+            true,
+            None::<&str>,
+        )?;
+        Menu::with_items(
+            app,
+            &[
+                &open,
+                &orb,
+                &expand,
+                &group,
+                &overview,
+                &history,
+                &habits,
+                &notifications,
+                &settings,
+                &separator,
+                &quit,
+            ],
+        )
+    } else {
+        Menu::with_items(
+            app,
+            &[
+                &open,
+                &orb,
+                &group,
+                &overview,
+                &history,
+                &habits,
+                &notifications,
+                &settings,
+                &separator,
+                &quit,
+            ],
+        )
+    }
 }
 
 pub fn attach(app: &AppHandle) -> tauri::Result<()> {
@@ -189,6 +260,7 @@ pub fn update(app: &AppHandle, state: &AppState) {
     let settings = shared.settings();
     let lang = i18n::resolve(settings.language);
     let now = chrono::Utc::now().timestamp_millis();
+    NEXT_EXPIRY.store(next_expiry(state, now), Ordering::Relaxed);
     let enabled: Vec<&SourceState> = state
         .sources
         .iter()
@@ -215,16 +287,17 @@ pub fn update(app: &AppHandle, state: &AppState) {
     #[cfg(target_os = "macos")]
     {
         let _ = tray.set_icon_as_template(true);
-        let _ = tray.set_title(lowest.map(|value| format!("{value}%")));
+        let _ = tray.set_title(Some(
+            lowest.map_or_else(|| "—".to_owned(), |value| format!("{value}%")),
+        ));
     }
     let mut lines = vec!["AgentCD".to_string()];
     for source in enabled {
-        let window = tightest(source, now);
-        let remaining = source_remaining(source, now).map(|percent| {
+        let remaining = tightest(source, now).map(|window| {
             let reset = window
-                .and_then(|window| window.resets_at_ms)
+                .resets_at_ms
                 .map(|at| i18n::reset_short(lang, settings.reset_style, at, now));
-            (percent, reset)
+            (remaining_percent(window), reset)
         });
         lines.push(i18n::tooltip_line(lang, source.id, remaining));
     }
@@ -238,6 +311,7 @@ pub fn update(app: &AppHandle, state: &AppState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::monitor::Status;
     use agentcd_core::{SourceId, WindowKind};
 
     fn state(windows: Vec<QuotaWindow>) -> SourceState {
@@ -249,7 +323,7 @@ mod tests {
             refreshing: false,
             plan: None,
             origin: None,
-            observed_ms: Some(0),
+            observed_ms: Some(1),
             error: None,
             windows,
         }
@@ -277,9 +351,50 @@ mod tests {
     }
 
     #[test]
-    fn all_reset_means_full() {
+    fn reset_without_new_observation_is_unknown() {
         let source = state(vec![window(90.0, Some(10))]);
-        assert_eq!(source_remaining(&source, 100), Some(100));
+        assert_eq!(source_remaining(&source, 10), None);
+        assert_eq!(source_remaining(&source, 100), None);
+    }
+
+    #[test]
+    fn later_reset_wins_ties_before_input_order() {
+        let source = state(vec![
+            window(50.0, None),
+            window(50.0, Some(110)),
+            window(50.0, Some(120)),
+            window(50.0, Some(120)),
+        ]);
+        assert!(std::ptr::eq(
+            tightest(&source, 100).unwrap(),
+            &source.windows[2]
+        ));
+    }
+
+    #[test]
+    fn unusable_readings_do_not_compete() {
+        let mut source = state(vec![
+            window(f64::NAN, None),
+            window(110.0, None),
+            window(-1.0, None),
+            window(60.0, None),
+        ]);
+        assert_eq!(source_remaining(&source, 0), None);
+        assert_eq!(source_remaining(&source, 1), Some(40));
+        assert_eq!(source_remaining(&source, 3_600_002), None);
+        source.enabled = false;
+        assert_eq!(source_remaining(&source, 1), None);
+    }
+
+    #[test]
+    fn deadlines_include_observation_age_and_reset() {
+        let state = AppState {
+            sources: vec![state(vec![window(62., Some(200)), window(50., None)])],
+            updated_ms: 1,
+        };
+        assert_eq!(next_expiry(&state, 1), 200);
+        assert_eq!(next_expiry(&state, 200), 3_600_002);
+        assert_eq!(next_expiry(&state, 3_600_002), i64::MAX);
     }
 
     #[test]

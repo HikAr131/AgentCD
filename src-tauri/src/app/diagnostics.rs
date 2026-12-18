@@ -1,6 +1,5 @@
-//! The diagnostic package: one zip on the desktop with the user's note, a summary of the app's
-//! state (percentages, reset times, error codes — no ids, no paths of the user's files) and the
-//! app's own logs.
+//! The diagnostic zip includes the user's note, source health and AgentCD's own logs.
+//! It omits quota readings, reset times, history and settings.
 use crate::app::logging;
 use serde_json::Value;
 use std::{

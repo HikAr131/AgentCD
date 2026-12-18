@@ -14,7 +14,7 @@ export function resolveLocale(preference: LanguagePreference | undefined, system
   return systemLanguage.toLowerCase().startsWith("zh") ? "zh-CN" : "en";
 }
 
-export const languagePreference = ref<LanguagePreference>("system");
+export const languagePreference = ref<LanguagePreference>("zh-CN");
 export const locale = computed<Locale>(() =>
   resolveLocale(languagePreference.value, typeof navigator === "undefined" ? "zh-CN" : navigator.language),
 );

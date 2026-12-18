@@ -18,6 +18,8 @@ import {
 import { format, messages } from "../../i18n";
 import UiButton from "../../ui/UiButton.vue";
 import UiIconButton from "../../ui/UiIconButton.vue";
+import logoUrl from "../../assets/brand/logo-64.png";
+import UiSwitch from "../../ui/UiSwitch.vue";
 import SourceSection from "./SourceSection.vue";
 
 // The tray popover answers one question: how much does each agent have left, and when does it
@@ -39,7 +41,9 @@ const disposers: (() => void)[] = [];
 
 function measure() {
   const total =
-    (header.value?.offsetHeight ?? 0) + (content.value?.offsetHeight ?? 0) + (footer.value?.offsetHeight ?? 0);
+    (header.value?.offsetHeight ?? 0) +
+    (content.value?.offsetHeight ?? 0) +
+    (footer.value?.offsetHeight ?? 0);
   const height = Math.ceil(Math.min(total, MAX_HEIGHT));
   if (height > 0 && height !== lastHeight) {
     lastHeight = height;
@@ -105,7 +109,7 @@ onBeforeUnmount(() => {
 <template>
   <div ref="frame" class="panel">
     <header ref="header" class="panel__head" :class="{ 'is-scrolled': scrolled }">
-      <h1 class="panel__title">{{ m.app.name }}</h1>
+      <h1 class="panel__title"><img :src="logoUrl" width="24" height="24" alt="" />{{ m.app.name }}</h1>
       <UiIconButton
         icon="refresh"
         :label="anyRefreshing ? m.panel.refreshing : m.panel.refresh"
@@ -123,7 +127,13 @@ onBeforeUnmount(() => {
             variant="plain"
             class="panel__note-action"
             @click="
-              report(format(m.feedback.prefill, { name: m.app.name, message: m.failure.connection, code: connectionFailure.code }))
+              report(
+                format(m.feedback.prefill, {
+                  name: m.app.name,
+                  message: m.failure.connection,
+                  code: connectionFailure.code,
+                }),
+              )
             "
           >
             {{ m.common.reportProblem }}
@@ -132,7 +142,11 @@ onBeforeUnmount(() => {
         <p v-else-if="!loaded" class="panel__note">{{ m.status.loading }}</p>
         <div v-else-if="enabledSources.length === 0" class="panel__note">
           <p>{{ m.panel.allDisabled }}</p>
-          <UiButton variant="plain" class="panel__note-action" @click="attempt(m.failure.window, () => showWindow('settings', 'sources'))">
+          <UiButton
+            variant="plain"
+            class="panel__note-action"
+            @click="attempt(m.failure.window, () => showWindow('settings', 'sources'))"
+          >
             {{ m.panel.openSources }}
           </UiButton>
         </div>
@@ -150,21 +164,27 @@ onBeforeUnmount(() => {
     </div>
 
     <footer ref="footer" class="panel__foot">
-      <button
-        type="button"
-        class="orb-toggle"
-        :aria-pressed="orbVisible ? 'true' : 'false'"
+      <span>{{ m.panel.orb }}</span>
+      <UiSwitch
+        :label="m.panel.orb"
+        :model-value="orbVisible"
         :disabled="!settings"
-        @click="toggleOrb"
-      >
-        <span class="orb-toggle__dot" aria-hidden="true" />
-        {{ m.panel.orb }}
-      </button>
+        @update:model-value="toggleOrb"
+      />
       <span class="panel__spacer" />
-      <UiButton variant="plain" @click="attempt(m.failure.window, () => showWindow('settings'))">
-        {{ m.panel.settings }}
-      </UiButton>
-      <UiButton variant="plain" @click="attempt(m.failure.quit, () => quitApp())">{{ m.panel.quit }}</UiButton>
+      <UiIconButton
+        icon="home"
+        :label="m.settings.nav.overview"
+        @click="attempt(m.failure.window, () => showWindow('settings', 'overview'))"
+      />
+      <UiIconButton
+        icon="settings"
+        :label="m.panel.settings"
+        @click="attempt(m.failure.window, () => showWindow('settings', 'general'))"
+      />
+      <UiButton variant="plain" @click="attempt(m.failure.quit, () => quitApp())">{{
+        m.panel.quit
+      }}</UiButton>
     </footer>
   </div>
 </template>
@@ -192,6 +212,9 @@ onBeforeUnmount(() => {
   box-shadow: 0 1px 0 var(--separator);
 }
 .panel__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   font-size: var(--text-body);
   line-height: var(--leading-body);
   color: var(--muted);
@@ -236,48 +259,5 @@ onBeforeUnmount(() => {
 }
 .panel__spacer {
   flex: 1;
-}
-.orb-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: var(--control-height);
-  padding: 0 var(--space-3) 0 10px;
-  border-radius: var(--radius-pill);
-  background: var(--fill-press);
-  color: var(--muted);
-  white-space: nowrap;
-  transition:
-    background-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out),
-    transform var(--duration-press) var(--ease-out);
-}
-.orb-toggle:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--text) 12%, transparent);
-  color: var(--text);
-}
-.orb-toggle:active:not(:disabled) {
-  transform: scale(var(--press-scale));
-}
-.orb-toggle[aria-pressed="true"] {
-  background: var(--accent-tint);
-  color: var(--accent-text);
-}
-.orb-toggle[aria-pressed="true"]:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
-}
-.orb-toggle:disabled {
-  opacity: 0.45;
-}
-.orb-toggle__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1.5px currentColor;
-  transition: background-color var(--duration-fast) var(--ease-out);
-}
-.orb-toggle[aria-pressed="true"] .orb-toggle__dot {
-  background: var(--accent);
-  box-shadow: none;
 }
 </style>

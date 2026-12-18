@@ -45,6 +45,8 @@
 //! or `unsupported`; [`ReadError::is_failure`] is `false` for the first two (UI statuses), and
 //! [`ReadError::kind`] maps the rest to the UI's `app` / `environment` / `unknown`.
 
+pub mod alerts;
+pub mod analytics;
 pub mod antigravity;
 pub mod claude_code;
 pub mod claude_desktop;
@@ -53,6 +55,7 @@ pub mod error;
 mod fsutil;
 pub mod model;
 pub mod paths;
+pub mod placement;
 pub mod plan;
 pub mod process;
 pub mod time;

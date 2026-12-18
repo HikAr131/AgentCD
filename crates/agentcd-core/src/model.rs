@@ -1,7 +1,7 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// The three agents AgentCD watches, in display order.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SourceId {
     Codex,
@@ -25,7 +25,7 @@ impl SourceId {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum WindowKind {
     FiveHour,
@@ -52,7 +52,7 @@ pub struct QuotaWindow {
     /// Model or model-group name (`Fable`, `Gemini`, `Claude/GPT`); `None` for account-wide windows.
     pub name: Option<String>,
     pub minutes: Option<u32>,
-    /// Percent of the window already used, 0..=100 after clamping by the reader.
+    /// Percent of the window already used, 0..=100 validated by the reader.
     pub used_percent: f64,
     /// Epoch milliseconds; `None` when unknown or when the window has not started.
     pub resets_at_ms: Option<i64>,
@@ -106,9 +106,9 @@ pub fn sort_windows(windows: &mut [QuotaWindow]) {
     });
 }
 
-/// Clamps a used percentage to 0..=100; a non-finite value is `None`.
+/// Reject malformed readings rather than promoting them to empty or full.
 pub(crate) fn clamp_percent(value: f64) -> Option<f64> {
-    value.is_finite().then(|| value.clamp(0.0, 100.0))
+    (0.0..=100.0).contains(&value).then_some(value)
 }
 
 impl WindowKind {
@@ -133,6 +133,10 @@ impl WindowKind {
 }
 
 impl QuotaWindow {
+    pub fn is_current(&self, now_ms: i64) -> bool {
+        !self.has_reset(now_ms) && clamp_percent(self.used_percent).is_some()
+    }
+
     /// The share still available, 0..=100.
     pub fn remaining_percent(&self) -> f64 {
         (100.0 - self.used_percent).clamp(0.0, 100.0)

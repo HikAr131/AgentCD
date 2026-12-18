@@ -3,6 +3,29 @@
 //! id). macOS: the notification plugin.
 use tauri::AppHandle;
 
+#[cfg(any(windows, test))]
+fn fill(slot: &mut [u16], text: &str) {
+    let mut index = 0;
+    for ch in text.chars() {
+        let end = index + ch.len_utf16();
+        if end >= slot.len() {
+            break;
+        }
+        ch.encode_utf16(&mut slot[index..end]);
+        index = end;
+    }
+    slot[index] = 0;
+}
+
+#[test]
+fn never_splits_a_utf16_pair() {
+    let mut buffer = [0; 4];
+    fill(&mut buffer, "x🟢y");
+    assert_eq!(String::from_utf16(&buffer[..3]).unwrap(), "x🟢");
+    fill(&mut buffer, "xx🟢");
+    assert_eq!(buffer[2], 0);
+}
+
 #[cfg(windows)]
 pub fn show(app: &AppHandle, title: &str, body: &str) -> bool {
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -31,12 +54,6 @@ pub fn show(app: &AppHandle, title: &str, body: &str) -> bool {
         dwStateMask: NIS_HIDDEN,
         dwInfoFlags: NIIF_INFO,
         ..Default::default()
-    };
-    let fill = |slot: &mut [u16], text: &str| {
-        let limit = slot.len() - 1;
-        for (target, unit) in slot.iter_mut().zip(text.encode_utf16().take(limit)) {
-            *target = unit;
-        }
     };
     fill(&mut data.szInfoTitle, title);
     fill(&mut data.szInfo, body);

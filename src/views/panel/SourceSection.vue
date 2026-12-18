@@ -3,8 +3,9 @@ import { computed } from "vue";
 import type { SourceState } from "../../bridge/contract";
 import { format, messages } from "../../i18n";
 import { statusLine } from "../../logic/sources";
-import { dataAge } from "../../logic/time";
-import { readableWindows } from "../../logic/windows";
+import { dataAge, clockText } from "../../logic/time";
+import { copy } from "../../i18n/analysis";
+import { displayPercent, isFresh, readableWindows, remainingPercent, windowLabel } from "../../logic/windows";
 import UiButton from "../../ui/UiButton.vue";
 import UiIcon from "../../ui/UiIcon.vue";
 import QuotaRow from "./QuotaRow.vue";
@@ -16,17 +17,31 @@ const emit = defineEmits<{ report: [context: string] }>();
 
 const name = computed(() => messages.value.sources[props.source.id]);
 const windows = computed(() =>
-  props.source.status === "ok" ? readableWindows(props.source.windows) : [],
+  isFresh(props.source, props.now) ? readableWindows(props.source.windows) : [],
 );
 const status = computed(() => {
+  if (props.source.error) return statusLine({ ...props.source, status: "error" }, messages.value);
+  if (props.source.status === "ok" && props.source.windows.length && !isFresh(props.source, props.now))
+    return { tone: "warning", text: copy.value.old, reportable: false };
   if (props.source.status === "ok" && windows.value.length === 0)
     return statusLine({ ...props.source, status: "noData" }, messages.value);
   return statusLine(props.source, messages.value);
 });
 const age = computed(() =>
-  windows.value.length ? dataAge(props.source.observedMs, props.now, messages.value) : null,
+  props.source.status === "ok" ? dataAge(props.source.observedMs, props.now, messages.value) : null,
 );
 
+const lastRead = computed(() => {
+  const source = props.source;
+  if (!source.error || !source.observedMs || !isFresh({ ...source, error: null }, props.now)) return "";
+  const entries = readableWindows(source.windows).flatMap((w) => {
+    const remaining = remainingPercent(w, props.now);
+    return remaining === null ? [] : [windowLabel(w, messages.value) + " " + displayPercent(remaining) + "%"];
+  });
+  return entries.length
+    ? copy.value.previous + " " + clockText(source.observedMs, messages.value) + " · " + entries.join(" · ")
+    : "";
+});
 function report() {
   const error = props.source.error;
   emit(
@@ -48,7 +63,13 @@ function report() {
       <span v-if="age" class="source__age num">{{ age }}</span>
     </header>
     <div v-if="windows.length" class="source__windows">
-      <QuotaRow v-for="(window, index) in windows" :key="index" :window="window" :now="now" :low-threshold="lowThreshold" />
+      <QuotaRow
+        v-for="(window, index) in windows"
+        :key="index"
+        :window="window"
+        :now="now"
+        :low-threshold="lowThreshold"
+      />
     </div>
     <div v-else-if="status" class="source__status" :class="`is-${status.tone}`">
       <UiIcon v-if="status.tone === 'error'" name="warning" :size="14" class="source__status-icon" />
@@ -57,6 +78,7 @@ function report() {
         {{ messages.common.reportProblem }}
       </UiButton>
     </div>
+    <p v-if="lastRead" class="source__age num">{{ lastRead }}</p>
   </section>
 </template>
 
@@ -64,7 +86,7 @@ function report() {
 .source {
   display: grid;
   gap: 10px;
-  padding: 14px var(--space-4) var(--space-4);
+  padding: 10px var(--space-4) 12px;
 }
 .source__head {
   display: flex;

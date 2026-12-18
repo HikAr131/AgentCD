@@ -105,6 +105,8 @@ export const en: Messages = {
     connection: "Usage can’t be read right now.",
   },
   panel: {
+    waiting: "Awaiting update",
+    noReset: "Reset unavailable",
     refresh: "Refresh",
     refreshing: "Refreshing",
     orb: "Floating Gauge",
@@ -123,13 +125,17 @@ export const en: Messages = {
   },
   settings: {
     nav: {
+      overview: "Overview",
+      history: "History",
+      habits: "Usage patterns",
+      notifications: "Notifications",
       general: "General",
       sources: "Usage Sources",
       about: "About",
       feedback: "Report a Problem",
       label: "Settings",
     },
-    windowControls: { minimize: "Minimize", close: "Close" },
+    windowControls: { maximize: "Maximize or restore", minimize: "Minimize", close: "Close" },
     general: {
       appearance: "Appearance",
       appearanceOptions: { system: "Automatic", light: "Light", dark: "Dark" },
@@ -187,7 +193,7 @@ export const en: Messages = {
       resetData: "Remove Local Data and Quit",
       resetTitle: "Remove local data and quit?",
       resetMessage:
-        "Everything in {path} will be deleted, including settings and logs. AgentCD quits afterwards, and the deleted data can’t be recovered.",
+        "AgentCD will quit and delete everything in {path}, including settings, quota history and logs. This can’t be undone.",
       resetConfirm: "Remove and Quit",
       resetting: "Removing…",
       previewNoop: "The preview doesn’t perform this action.",

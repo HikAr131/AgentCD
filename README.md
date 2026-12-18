@@ -34,10 +34,11 @@ right from the Windows notification area or the macOS menu bar, without opening 
 
 ## Features
 
-- **Every limit in one panel.** Click the tray icon to see each account's 5-hour, weekly and per-model weekly windows: how much is left and when it resets.
-- **Floating gauge.** A small ring per agent that can stay on the desktop, so the tightest quota is always in sight.
+- **All quotas in one panel.** Click the tray icon to check the latest remaining percentages and reset times. Open Overview for the current pace, expected exhaustion time and suggested daily budget.
+- **Floating gauge.** Keep it on the desktop or show it only when a supported AI app is in front. Drag it to an edge to tuck it away, then move the pointer over the handle to expand it.
+- **Usage trends.** Choose the agent, model and window to explore 7, 14 or 30 days. Select a heatmap cell to inspect that day’s measured consumption, gaps and resets. Forecasts can account for recurring periods of rest once enough readings are available.
 - **In the taskbar or menu bar.** On Windows, the remaining quota can sit right in the taskbar; on macOS, the menu bar item shows the tightest one.
-- **Notifications.** Get told when a limit that was more than half used resets, or when one drops below the threshold you choose.
+- **Alerts.** Set separate low-quota thresholds and 5, 15 or 30 minute reset reminders for each agent, model and window. Simultaneous alerts are grouped. Pause them for a while or until you resume. Missed alerts stay silent.
 - **Private by design.** Reads only what these apps already keep on your computer. No account credentials, no vendor usage API, nothing sent anywhere.
 - **Fits your Mac or PC.** Follows the system light or dark appearance; the interface is in English and Simplified Chinese.
 - **Keeps itself current.** Signed updates; on Windows a failed update rolls back to the previous version on its own.
@@ -68,6 +69,10 @@ Get the files from [Releases](https://github.com/HikAr131/AgentCD/releases/lates
 - The macOS build is compiled by GitHub Actions and has not been tested on a real Mac yet. Please report problems in [Issues](https://github.com/HikAr131/AgentCD/issues).
 
 ## Privacy
+
+**Local history is off by default.** In General, turn on recording to collect new quota readings. Keep 7, 14 or 30 days (default 30) and clear one source or all sources. Turning it off stops new samples. Old records expire on schedule. AgentCD stores the readings in `history.sqlite3` in its data folder, protected by your OS user permissions. It does not store account identifiers, conversations or window titles. Switching accounts can mix readings from the same local source.
+
+Pace compares the fraction used with the elapsed fraction of the window. Heatmaps use observed changes in percentage points, skipping gaps, resets and unconfirmed intervals. A missing reset time or insufficient evidence can make an estimate unavailable. After a scheduled reset, AgentCD waits for a new reading.
 
 AgentCD only reads what these apps already leave on your computer, or runs their own official command. It never reads account credentials (passwords, login or refresh tokens, API keys, cookies), never calls a vendor's usage API itself and sends none of what it reads anywhere.
 

@@ -1,13 +1,29 @@
+import timing from "./timing.json";
 import type { QuotaWindow, SourceState } from "../bridge/contract";
 import { format, type Messages } from "../i18n";
 import { resetPassed } from "./time";
 
 export type Tone = "ok" | "low" | "empty";
 
-/** Remaining percent, 0-100. A window whose reset time has passed counts as full. */
-export function remainingPercent(window: QuotaWindow, now: number): number {
-  if (resetPassed(window.resetsAtMs, now)) return 100;
-  return Math.min(100, Math.max(0, 100 - window.usedPercent));
+export function isFresh(source: SourceState, now: number): boolean {
+  const at = source.observedMs;
+  return (
+    source.enabled &&
+    source.status === "ok" &&
+    !source.error &&
+    at != null &&
+    at > 0 &&
+    at <= now &&
+    now - at <= timing.freshMs
+  );
+}
+
+function valid(window: QuotaWindow): boolean {
+  return Number.isFinite(window.usedPercent) && window.usedPercent >= 0 && window.usedPercent <= 100;
+}
+
+export function remainingPercent(window: QuotaWindow, now: number): number | null {
+  return !valid(window) || resetPassed(window.resetsAtMs, now) ? null : 100 - window.usedPercent;
 }
 
 /** Whole percent for display; never shows 0% or 100% for a window that is neither. */
@@ -25,7 +41,7 @@ export function toneFor(remaining: number, lowThreshold: number): Tone {
 
 /** Windows the shell sent that carry a usable number; anything else is not shown. */
 export function readableWindows(windows: readonly QuotaWindow[]): QuotaWindow[] {
-  return windows.filter((window) => Number.isFinite(window.usedPercent));
+  return windows.filter(valid);
 }
 
 /**
@@ -37,6 +53,7 @@ export function mostConstrained(windows: readonly QuotaWindow[], now: number): Q
   let bestRemaining = Infinity;
   for (const window of readableWindows(windows)) {
     const remaining = remainingPercent(window, now);
+    if (remaining === null) continue;
     const later =
       best !== null &&
       remaining === bestRemaining &&
@@ -51,7 +68,9 @@ export function mostConstrained(windows: readonly QuotaWindow[], now: number): Q
 
 /** A source shows gauges only when it is on, read fine and has at least one usable window. */
 export function hasQuota(source: SourceState): boolean {
-  return source.enabled && source.status === "ok" && readableWindows(source.windows).length > 0;
+  return (
+    source.enabled && source.status === "ok" && !source.error && readableWindows(source.windows).length > 0
+  );
 }
 
 function lengthLabel(minutes: number, m: Messages): string {

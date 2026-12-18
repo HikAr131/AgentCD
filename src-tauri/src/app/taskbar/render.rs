@@ -388,15 +388,16 @@ impl Renderer {
         let middle = height / 2.0;
         let mut x = PAD;
         if model.items.is_empty() {
-            return self.ring(
+            return self.text(
                 target,
-                Vector2 {
-                    X: x + RING / 2.0,
-                    Y: middle,
+                "—",
+                &self.value,
+                Slot {
+                    x: (width - self.text_width("—", &self.value)) / 2.0,
+                    top: 0.0,
+                    height,
                 },
-                None,
-                colors.accent,
-                colors.track,
+                colors.secondary,
             );
         }
         for item in &model.items {

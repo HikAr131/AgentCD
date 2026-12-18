@@ -378,10 +378,13 @@ mod tests {
     }
 
     #[test]
-    fn opus_fills_when_unscoped_and_clamps() {
+    fn invalid_utilization_is_not_recorded_as_zero_or_full() {
         let body =
             json!({"five_hour": {"utilization": -3}, "seven_day_opus": {"utilization": 103}});
-        let windows = usage_windows(&body).unwrap();
+        assert!(usage_windows(&body).unwrap().is_empty());
+        let valid =
+            json!({"five_hour": {"utilization": 0}, "seven_day_opus": {"utilization": 100}});
+        let windows = usage_windows(&valid).unwrap();
         assert_eq!(windows.len(), 2);
         assert_eq!(windows[0].used_percent, 0.0);
         assert_eq!(windows[0].minutes, Some(300));

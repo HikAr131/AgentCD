@@ -12,11 +12,18 @@ import { displayPercent, remainingPercent, toneFor, windowLabel } from "../../lo
 const props = defineProps<{ window: QuotaWindow; now: number; lowThreshold: number }>();
 
 const remaining = computed(() => remainingPercent(props.window, props.now));
-const percent = computed(() => displayPercent(remaining.value));
-const tone = computed(() => toneFor(remaining.value, props.lowThreshold));
+const percent = computed(() => (remaining.value === null ? undefined : displayPercent(remaining.value)));
+const tone = computed(() =>
+  remaining.value === null ? "waiting" : toneFor(remaining.value, props.lowThreshold),
+);
 const label = computed(() => windowLabel(props.window, messages.value));
-const reset = computed(() => resetLong(props.window.resetsAtMs, props.now, messages.value, resetStyle.value));
-const figure = computed(() => percentText(percent.value, messages.value));
+const reset = computed(() =>
+  remaining.value === null
+    ? messages.value.panel.waiting
+    : (resetLong(props.window.resetsAtMs, props.now, messages.value, resetStyle.value) ??
+      messages.value.panel.noReset),
+);
+const figure = computed(() => (percent.value == null ? "—" : percentText(percent.value, messages.value)));
 const summary = computed(() => {
   const head = format(messages.value.panel.windowSummary, { label: label.value, percent: figure.value });
   return reset.value ? `${head}${messages.value.common.listJoiner}${reset.value}` : head;
@@ -38,7 +45,7 @@ const summary = computed(() => {
       :aria-valuetext="summary"
       :aria-label="label"
     >
-      <span v-if="percent > 0" class="quota__fill" :style="{ width: `${percent}%` }" />
+      <span v-if="percent && percent > 0" class="quota__fill" :style="{ width: `${percent}%` }" />
     </div>
     <span class="quota__figure num" aria-hidden="true">{{ figure }}</span>
   </div>
@@ -50,7 +57,7 @@ const summary = computed(() => {
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
     "line figure"
-    "bar figure";
+    "bar bar";
   column-gap: var(--space-4);
   row-gap: 6px;
   align-items: center;
@@ -68,6 +75,7 @@ const summary = computed(() => {
   color: var(--text);
 }
 .quota__reset {
+  margin-left: auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -78,7 +86,7 @@ const summary = computed(() => {
 .quota__bar {
   grid-area: bar;
   position: relative;
-  height: 6px;
+  height: 5px;
   overflow: hidden;
   border-radius: var(--radius-pill);
   background: var(--track);
@@ -96,12 +104,11 @@ const summary = computed(() => {
 .quota__figure {
   grid-area: figure;
   /* Wide enough for "100%", so every bar in the panel ends on the same line. */
-  min-width: 60px;
+  min-width: 36px;
   text-align: right;
-  font-size: var(--text-figure);
+  font-size: var(--text-body);
   line-height: var(--leading-figure);
-  letter-spacing: var(--tracking-figure);
-  color: var(--text);
+  color: var(--accent-text);
 }
 .is-low .quota__figure {
   color: var(--warning-text);

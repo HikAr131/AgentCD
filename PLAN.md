@@ -1,16 +1,18 @@
 # AgentCD 計畫
 
-> 建議執行者 / 檔位：Opus 5.5 xhigh（跨 Rust 核心、Tauri 外殼、Vue 介面三層，讀取格式多且邊界多）；不交 agy。
+> 本次升級建議由 Codex xhigh 執行，因為時間判讀、資料保留與通知須跨 Rust、Tauri、Vue 驗證。
 > 通用方案：作者所有小工具共用的方案（不在本倉庫）。本檔與它衝突處都列在「偏離通用方案」，其餘照它。
 > 寫於 2026-11-27。
 
 ## 本次升級規格（目標 0.0.3，尚未升版）
 
-建議由 Codex xhigh 執行，因為計算、提醒和桌面顯示共用同一套時間與資料判斷。第二階段只有獨立的 B 原型可交 agy（Gemini Neon xhigh），選版由使用者決定。
+兩份原型獨立完成後，使用者選定 **A 版（Codex）**。正式介面沿用 A 的快速面板、側欄、分段圓環與分頁分析。B 版保留在本機供查閱。
 
 - [12 項功能、資料架構與相容規格](docs/upgrade-plan.md) · [七個參考專案與授權](docs/upgrade-references.md) · [案例與驗收清單](docs/upgrade-acceptance.md)
 - 以 `b2b7c0f` 的 Claude 修正為起點。已決定內嵌 SQLite，由使用者主動開啟本機歷史，預設保留 30 天。已到重設時刻但沒有新讀數時顯示「等待更新」，緊湊位置顯示「—」。
-- 下方保留既有版本的設計與歷史決策。新規格取代原第 4.1 節「時間到即滿額」的做法。新視窗、通知與設定契約依升級規格驗收，選版整合後再同步更新相關章節。
+- 額度總覽提供均勻進度、倍率和重設前預算。歷史趨勢與熱力圖共用來源、模型、週期和 7／14／30 天範圍。使用習慣按鐘點彙整觀測覆蓋，資料足夠才修正預計耗盡時間。
+- 通知依全域、來源、模型與週期逐欄繼承。多級低額度、重設前 5／15／30 分鐘及實際恢復可分開設定。三秒內合併，支援定時或手動結束勿擾，不追發。
+- 全部歷史留在本機，啟動後只接收新觀測。啟用、重新啟用、清除及保留期限的具體行為見升級規格第 4 節。診斷只含允許的狀態欄位。
 
 ## 1. 目標
 
@@ -49,7 +51,7 @@
 | 字型 | 資源圓體 Medium（OFL），子集化 woff2 隨包 | 使用者 2026-11-27 選定 |
 | 管理員權限 | 平常 `asInvoker`；缺 WebView2 時才以 UAC 自我提權補裝 | 使用者 2026-11-27 選定 |
 | 強調色 | logo 的靛藍，深淺兩套各取一值（見第 6 節） | 通用方案 3.4 |
-| 介面語言 | 簡體中文（預設）＋ English，跟隨系統，設定可改 | 開源給海外使用者；繁中之後再加 |
+| 介面語言 | 簡體中文（預設）＋ English，可選跟隨系統 | 開源給海外使用者；繁中之後再加 |
 | 顯示「剩餘」還是「已用」 | 剩餘（百分比與條都是剩多少） | 使用者問的是「還有多少額度」；agy 本身也報剩餘 |
 | 外部審查 | 做完 codex 冷讀一輪 | 使用者 2026-11-27 選「只冷讀」 |
 | Gemini 找洞 | 不叫 | 使用者 2026-11-27 選「這次不用」 |
@@ -62,7 +64,7 @@
 ### 偏離通用方案（都寫理由）
 
 - **開源、兩個平台**：源碼公開在 `HikAr131/AgentCD`（2026-11-27 起，見決策表「公開方式」），不另建 `-release` 發布倉庫；對公開倉庫的推送、發版逐次問。
-- **設定窗 720 × 480 帶側欄**：只有「通用 / 額度來源 / 關於」三頁、每頁一兩組設定，960 × 640 會大片留白；macOS 選單列工具的設定窗也是這個量級。固定大小，不可縮放。
+- **主視窗**採圖表檔 1200 × 800，最小 960 × 600，可調大小。初次依工作區收縮並置中，後續回復上次視窗位置，顯示器變更時保持可操作。
 - **面板與懸浮膠囊不套四檔尺寸**：它們是浮層（托盤彈出面板、桌面小組件），寬度固定 360 / 依內容，高度隨內容。
 - **自動更新、安裝形態（單 exe 還是安裝包）、公開發布倉庫**：第 4 階段發版前再問使用者（Windows 系統通知的歸屬、Tauri updater 都受安裝形態影響）。
 
@@ -95,7 +97,7 @@ struct Snapshot { source, origin, observed_ms: i64, plan: Option<String>, window
 
 - **視窗種類**：分鐘 290–310 → `FiveHour`；10000–10160 → `SevenDay`；具名的每週 → `ModelWeek`（如 `Fable`）；其餘 `Other`。agy 的群組名當 `name`（`Gemini`、`Claude/GPT`），種類照 bucket 的 `window`。
 - **排序**：沒名字的按長度（短的先），再按廠商順序列具名群組。
-- **重置已過**：`now ≥ resetsAt` 時視為已重置，顯示剩餘 100%、不顯示重置時間，直到有新快照。
+- **重置已過**　舊讀數顯示「等待更新」或「—」。不推算剩餘 100%，不以時間經過當成重設證據。
 - **agy 的 `reset_time` 是 1970 / 0**：代表這個視窗還沒開始，剩餘照報（通常 1），重置時間為空。
 - **Codex**：只認 `limit_id` 為 `codex`、null 或缺；`primary` / `secondary` 需 `used_percent` 是數字且 `window_minutes > 0`；重置取 `resets_at`（epoch 秒），否則 `resets_in_seconds` + 行時間；`observed_ms` 是行時間；在 `sessions` 與 `archived_sessions` 裡按修改時間從新到舊找，每檔只讀尾端 512 KiB、由後往前找第一筆可用的；`plan_type` 原樣當方案（介面再美化）。
 - **Claude 桌面版快取**：
@@ -140,7 +142,7 @@ interface SourceState {
 }
 interface AppState { sources: SourceState[]; updatedMs: number }   // 順序固定 codex、claude、antigravity
 interface Settings {
-  schemaVersion: 1;
+  schemaVersion: 2;
   appearance: 'system' | 'light' | 'dark';
   language: 'system' | 'zh-CN' | 'en';
   launchAtLogin: boolean;
@@ -148,13 +150,19 @@ interface Settings {
   taskbarVisible: boolean;        // Windows 工作列讀數
   resetStyle: 'weekday' | 'date';   // 一天以外的重置時間寫法
   sources: Record<SourceId, boolean>;
-  notifyReset: boolean;
-  notifyLow: boolean;
-  lowThreshold: 10 | 20 | 30;     // 剩餘百分比
+  orbMode: 'always' | 'foreground';
+  edgeAutoHide: boolean;
+  historyEnabled: boolean;
+  historyDays: 7 | 14 | 30;
+  alerts: AlertSettings;
+  pause: AlertPause;
+  lowThreshold: 10 | 20 | 30;     // Display only
 }
 ```
 
-命令（Tauri `invoke`）：`state_get`、`refresh(source?)`、`settings_get`、`settings_patch(patch)`、`window_show(target: 'panel'|'settings', page?: 'general'|'sources'|'about')`、`panel_hide`、`panel_fit(height)`、`orb_fit(width,height)`、`orb_menu`、`external_open(id)`、`logs_open`、`diagnostics_save(note)`、`diagnostics_reveal`、`data_reset`、`app_info`、`app_quit`。
+命令（Tauri `invoke`）：`state_get`、`refresh(source?)`、`settings_get`、`settings_patch(patch)`、`window_show(target: 'panel'|'settings', page?: 'overview'|'history'|'habits'|'notifications'|'general'|'sources'|'about')`、`panel_hide`、`panel_fit(height)`、`orb_fit(width,height)`、`orb_menu`、`external_open(id)`、`logs_open`、`diagnostics_save(note)`、`diagnostics_reveal`、`data_reset`、`app_info`、`app_quit`。
+新增命令與事件見 [升級規格第 8 節](docs/upgrade-plan.md#8-設定與前後端契約)。主視窗可用 `insights_get`、`history_query`、`history_clear` 及 `agentcd://history-changed`。懸浮窗專用 `orb_interaction`、`agentcd://orb`。
+
 事件：`agentcd://state`（`AppState`）、`agentcd://settings`（`Settings`）、`agentcd://navigate`（`{ page }`）、`agentcd://panel-shown`。
 外鏈白名單 id：`douyin`、`bilibili`、`xiaohongshu`、`issues`（`https://github.com/HikAr131/AgentCD/issues`）、`repo`、`agent-speed`（其他產品的 id 隨決策表拿掉）。
 
@@ -194,12 +202,12 @@ interface UpdateStatus {
 這一屏在回答什麼：**三家各還剩多少、什麼時候恢復。**
 
 - **托盤 / 選單列**：Windows 托盤圖示是動態畫的額度環（三家中最吃緊的那個視窗的剩餘），剩 ≤ 門檻時環變琥珀、用完時只剩灰環；依工作列深淺選白或黑。macOS 用模板圖示，標題文字顯示最低剩餘（如 `12%`）。提示文字列三家各一行。左鍵開關面板，右鍵選單「打開面板 / 顯示懸浮窗 / 設定… / 退出 AgentCD」。
-- **面板**（浮層）：寬 360，高隨內容（上限 560，超出捲動），貼托盤彈出、失焦收起。上：「AgentCD」+ 重新整理；中：每家一段（名稱 + 方案小標 + 每個視窗一行：標籤、剩餘條、剩餘百分比、重置時間），段與段用細分隔線，不畫卡；下：「懸浮窗」開關膠囊、設定、退出。
+- **面板**（浮層）：寬 360，高隨內容（上限 560，超出捲動），貼托盤彈出、失焦收起。上：「AgentCD」+ 重新整理；中：每家一段（名稱 + 方案小標 + 每個視窗一行：標籤、剩餘條、剩餘百分比、重置時間），段與段用細分隔線，不畫卡；下：「懸浮窗」開關、總覽、設定、退出。
 - **工作列讀數**（Windows，使用者 2026-11-27 要求、參考 agent-speed）：嵌在工作列裡、通知區左邊 4 px 的分層子視窗（`src-tauri/src/app/taskbar/`），每家一組「圓環＋剩餘百分比＋名稱／重置時間」，文字顏色跟工作列深淺；點一下開關面板（點擊不讓工作列搶焦點，免得面板先收起又打開），右鍵快捷選單；嵌不進去時改成浮在工作列上的置頂小窗；每 2 秒自我校正位置並檢查工作列深淺（托盤圖示一起換色）、避開其他程式放在工作列上的視窗（寬過工作列一半的當成覆蓋層不避）、左端不伸進工作列起點那四分之一；直立工作列暫不顯示；不支援拖動（之後再做）。設定「在任务栏显示额度」可關。macOS 沒有工作列，選單列項目即對應。
   - Antigravity 的工作列讀數從 Gemini 額度選剩餘最少且尚未重置的視窗，百分比和重置時間取自同一個視窗。只有其他模型額度時，從面板查看。
 - **重置時間格式**（使用者 2026-11-27 要求）：設定「重置时间」二選一——星期（`周五`，預設；第七天起改寫日期，免得和今天同名）、日期（一律寫具體日期 `1月10日` / `Jan 10`）；一天以內一律 `42m` / `3h`。面板、膠囊、工作列、托盤提示與通知一起套用。
-- **懸浮膠囊**（浮層，可拖、置頂、記位置）：每家一個額度環（剩餘、環內百分比），下面家名與短重置時間（`42m`、`3h`、`周五`）；用完時環內改倒數。點一下開面板，右鍵原生選單。
-- **設定窗** 720 × 480：自繪標題列；側欄「通用 / 额度来源 / 关于」，最下面固定「反馈问题」；外觀三段控件只放這裡。
+- **懸浮膠囊**（浮層，可拖、置頂、記位置）：每家一個額度環（剩餘、環內百分比），下面家名與短重置時間（`42m`、`3h`、`周五`）；用完時環內改倒數。點一下開面板，右鍵原生選單。可設定只跟隨已啟用的前景 AI 桌面程式。開啟自動收起時，拖到螢幕邊緣放手後吸附，靠近或取得鍵盤焦點展開。
+- **主視窗**　保留自繪標題列與回饋入口。側欄依序為「额度总览 / 历史趋势 / 使用习惯 / 通知 / 额度来源 / 通用 / 关于」。新裝預設簡體中文，可切英文或跟隨系統。
 - **關於頁**：版本與「日誌與診斷」、作者平台（不帶標題，只有一句邀請提建議的說明，見決策表）、免責聲明；不放咖啡與其他產品入口（決策表）。免責聲明裁成本工具自己的 3–6 條，「軟件性質」照 MIT 開源寫（不寫禁止轉售，與 MIT 衝突）；第三方組件列 Tauri、Vue、Lucide、資源圓體、agent-speed（規格參考）等。
 - **文案**：Apple 中文介面用詞；百分比 `83%`；重置長格式「42 分钟后重置」「3 小时 12 分钟后重置」「周五 09:00 重置」（第七天起同一星期幾改寫日期 `12月4日 09:00`；設定選「日期」時一律寫日期）；英文時鐘照面板用 12 小時制（`5:30 PM`），通知與面板一致；資料超過 1 小時加「N 小时前的数据」。
 
@@ -224,6 +232,7 @@ interface UpdateStatus {
 | P2 | 外殼 + 介面 | 托盤、面板、膠囊、設定三頁可用；深淺兩套截圖；單實例、無瀏覽器右鍵、F5 / Ctrl+R / Ctrl+P / 縮放無反應；預設與最小尺寸不截字 |
 | P3 | 通知、開機自啟、回饋與診斷包、關於頁、WebView2 補裝、日誌 | 單元測試；開機自啟在 Win10 / Win11 測試 VM 實測；通知實測 |
 | P4（要授權；2026-11-28 發布 v0.0.1） | 第三方許可清單收集腳本（照 HikariTimer `scripts/build-notices.mjs`，cargo + npm 依賴逐個列進免責聲明與 `LICENSES/`）、GitHub Actions 雙平台建置、更新、公開倉庫、README、首發 | 逐次問使用者；許可清單與 exe 匯入表檢查在首發前必過（2026-11-27 實測：沒有 `VCRUNTIME*`／`MSVCP*`；有 `api-ms-win-crt-*`，來自 webview2-com-sys 0.39 連進的微軟 `WebView2LoaderStatic.lib`，是 Windows 10 起系統自帶的 UCRT，不需另裝執行庫） |
+| P5（目標 0.0.3） | A 版七頁主視窗、本機歷史、額度分析、獨立提醒與智慧懸浮 | [整合結果及未驗證範圍](docs/upgrade-acceptance.md#7-a-版整合結果2026-12-18-utc)。本次免 VM，升版、打包、簽名與公開動作另行確認。 |
 
 ## 8. 風險
 

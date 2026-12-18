@@ -50,7 +50,11 @@ const week = (usedPercent: number, resetsAtMs: number | null, name: string | nul
   usedPercent,
   resetsAtMs,
 });
-const fiveHour = (usedPercent: number, resetsAtMs: number | null, name: string | null = null): QuotaWindow => ({
+const fiveHour = (
+  usedPercent: number,
+  resetsAtMs: number | null,
+  name: string | null = null,
+): QuotaWindow => ({
   kind: "fiveHour",
   name,
   minutes: 300,
@@ -225,16 +229,20 @@ export function createMockHost(search: string): MockHost {
   const scenario = pick(params.get("state"), SCENARIOS, "ok");
   let state = shiftState(scenarioState(scenario), Date.now() - CAPTURED_MS);
   let settings: Settings = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     appearance: pick<Appearance>(params.get("appearance"), ["system", "light", "dark"], "system"),
-    language: pick<LanguagePreference>(params.get("lang"), ["system", "zh-CN", "en"], "system"),
+    language: pick<LanguagePreference>(params.get("lang"), ["system", "zh-CN", "en"], "zh-CN"),
     launchAtLogin: true,
     orbVisible: true,
     taskbarVisible: true,
     resetStyle: "weekday",
     sources: { codex: true, claude: true, antigravity: true },
-    notifyReset: true,
-    notifyLow: true,
+    orbMode: "always",
+    edgeAutoHide: false,
+    historyEnabled: false,
+    historyDays: 30,
+    alerts: { defaults: { low: [30, 20, 10, 5], before: [], reset: true }, overrides: [] },
+    pause: { mode: "off" },
     lowThreshold: 20,
     promptedVersion: null,
   };
@@ -262,9 +270,7 @@ export function createMockHost(search: string): MockHost {
     await wait(1200);
     publishState({
       updatedMs: Date.now(),
-      sources: state.sources.map((item) =>
-        ids.has(item.id) ? { ...item, refreshing: false } : item,
-      ),
+      sources: state.sources.map((item) => (ids.has(item.id) ? { ...item, refreshing: false } : item)),
     });
   }
 
@@ -304,7 +310,8 @@ export function createMockHost(search: string): MockHost {
     }
     publishUpdate({ ...update, state: "downloading", error: null, cancelled: false });
     if (!(await phase(2400))) return update;
-    if (updates.installError) return publishUpdate({ ...update, state: "error", error: updates.installError });
+    if (updates.installError)
+      return publishUpdate({ ...update, state: "error", error: updates.installError });
     publishUpdate({ ...update, state: "installing" });
     await wait(1800);
     // A real install restarts AgentCD here; the preview goes back to the offer.
@@ -323,7 +330,7 @@ export function createMockHost(search: string): MockHost {
       ...settings,
       ...patch,
       sources: { ...settings.sources, ...(patch.sources ?? {}) },
-      schemaVersion: 1,
+      schemaVersion: 2,
       promptedVersion: settings.promptedVersion,
     };
     if (patch.sources)
@@ -357,12 +364,50 @@ export function createMockHost(search: string): MockHost {
     window_show: (args) =>
       navigate(
         String(args.target),
-        args.target === "settings" ? pick(args.page as string, SETTINGS_PAGES, "general") : undefined,
+        args.target === "settings" ? pick(args.page as string, SETTINGS_PAGES, "overview") : undefined,
       ),
     panel_hide: () => undefined,
     panel_fit: (args) => emit("mock://panel-fit", args.height),
     orb_fit: () => undefined,
     orb_menu: () => undefined,
+    orb_interaction: () => undefined,
+    insights_get: ({ source }) => ({
+      version: 0,
+      available: true,
+      incompatible: false,
+      series: [],
+      items: (state.sources.find((s) => s.id === source)?.windows ?? []).map((w, index) => ({
+        index,
+        key: { source, kind: w.kind, minutes: w.minutes ?? 0, modelKey: w.name ?? "" },
+        usedPercent: w.usedPercent,
+        resetsAtMs: w.resetsAtMs,
+        observedMs: state.sources.find((s) => s.id === source)?.observedMs,
+        evenPercent: null,
+        ratio: null,
+        allowance: null,
+        perDay: false,
+        reason: null,
+        forecast: {
+          status: "unknown",
+          reason: settings.historyEnabled ? "insufficient" : "historyOff",
+          samples: 0,
+          spanMs: 0,
+          ratePerHour: null,
+          exhaustedMs: null,
+          adjusted: false,
+        },
+      })),
+    }),
+    history_query: () => ({
+      version: 0,
+      retainedDays: settings.historyDays,
+      points: [],
+      days: [],
+      selected: null,
+      unassigned: 0,
+      habits: { days: 0, hours: [] },
+    }),
+    history_clear: () => ({ version: 0, deleted: 0 }),
     external_open: () => undefined,
     logs_open: () => wait(300),
     diagnostics_save: async () => {
@@ -382,8 +427,7 @@ export function createMockHost(search: string): MockHost {
     update_fit: (args) => emit("mock://update-fit", args.height),
   };
 
-  if (params.get("view") === "panel" || !params.get("view"))
-    setTimeout(() => emit(EVENTS.panelShown), 60);
+  if (params.get("view") === "panel" || !params.get("view")) setTimeout(() => emit(EVENTS.panelShown), 60);
 
   return {
     async invoke(command, args = {}) {

@@ -6,10 +6,13 @@ use std::{path::Path, thread, time::Duration};
 const FLAG: &str = "--cleanup-data";
 const WAIT_FLAG: &str = "--wait-pid";
 
-pub fn spawn_helper() -> std::io::Result<()> {
+pub fn spawn_helper(lang: super::i18n::Lang) -> std::io::Result<()> {
     let exe = std::env::current_exe()?;
     let mut command = std::process::Command::new(exe);
     command.args([FLAG, WAIT_FLAG, &std::process::id().to_string()]);
+    if lang == super::i18n::Lang::En {
+        command.arg("--english");
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -76,11 +79,34 @@ pub fn run_if_requested(args: &[String]) -> Option<i32> {
     }
     // WebView2 child processes can outlive the app by a moment.
     thread::sleep(Duration::from_millis(800));
-    Some(if remove(&paths::data_dir_or_temp()) {
-        0
+    if remove(&paths::data_dir_or_temp()) {
+        return Some(0);
+    }
+    let text = if args.iter().any(|arg| arg == "--english") {
+        "Some local data could not be removed. Close apps using AgentCD files, reopen AgentCD and try again."
     } else {
-        1
-    })
+        "部分本机数据未能清除。请关闭占用 AgentCD 文件的程序，重新打开 AgentCD 后再试。"
+    };
+    #[cfg(windows)]
+    super::webview_setup::message_box(text);
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("/usr/bin/osascript")
+            .args([
+                "-e",
+                "on run argv",
+                "-e",
+                r#"display alert "AgentCD" message (item 1 of argv) as warning"#,
+                "-e",
+                "end run",
+                "--",
+                text,
+            ])
+            .status();
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    eprintln!("{text}");
+    Some(1)
 }
 
 #[cfg(test)]

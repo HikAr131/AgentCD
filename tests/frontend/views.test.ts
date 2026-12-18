@@ -56,7 +56,23 @@ describe("panel", () => {
     expect(wrapper.text()).toContain("Gemini · 5 小时");
     expect(wrapper.text()).toContain("1 小时 58 分钟后重置");
     expect(wrapper.findAll(".quota.is-low")).toHaveLength(2);
-    expect(wrapper.find(".orb-toggle").attributes("aria-pressed")).toBe("true");
+    expect(wrapper.find('[role="switch"]').attributes("aria-checked")).toBe("true");
+  });
+
+  it("labels the last Claude observation without presenting it as a live quota on failure", async () => {
+    const wrapper = await mountWith(PanelView, "?view=panel");
+    mounted = wrapper;
+    const state = appState.value!;
+    const claude = state.sources.find((source) => source.id === "claude")!;
+    const error = { kind: "environment" as const, code: "claude-cache-unreadable" };
+    appState.value = { ...state, sources: [{ ...claude, error }] };
+    await nextTick();
+    expect(wrapper.get("p.source__age").text()).toContain("最后成功读取");
+    expect(wrapper.get(".source__status").text()).toContain("这是系统的问题");
+    expect(wrapper.find('[role="progressbar"]').exists()).toBe(false);
+    appState.value = { ...state, sources: [{ ...claude, error, observedMs: 1 }] };
+    await nextTick();
+    expect(wrapper.find("p.source__age").exists()).toBe(false);
   });
 
   it("explains each failure and offers feedback only for unknown ones", async () => {
@@ -80,8 +96,8 @@ describe("panel", () => {
   it("lets a used-up window speak through its countdown and shows stale data age", async () => {
     const wrapper = await mountWith(PanelView, "?view=panel&state=exhausted");
     mounted = wrapper;
-    expect(wrapper.findAll(".quota.is-empty")).toHaveLength(2);
-    expect(wrapper.text()).toContain("2 小时 13 分钟后重置");
+    expect(wrapper.findAll(".quota.is-empty")).toHaveLength(1);
+    expect(wrapper.text()).toContain("数据已过期");
     expect(wrapper.text()).toContain("3 小时前的数据");
   });
 });
@@ -100,9 +116,9 @@ describe("orb", () => {
     const wrapper = await mountWith(OrbView, "?view=orb&state=exhausted");
     mounted = wrapper;
     const empty = wrapper.findAll(".gauge.is-empty");
-    expect(empty).toHaveLength(2);
-    expect(empty[1].find(".gauge__centre").text()).toBe("2h");
-    expect(empty[1].find(".gauge__reset").text()).toBe("已用完");
+    expect(empty).toHaveLength(1);
+    expect(empty[0].find(".gauge__centre").text()).not.toBe("0%");
+    expect(empty[0].find(".gauge__reset").text()).toBe("已用完");
   });
 
   it("keeps a placeholder when no source has quota", async () => {
@@ -113,20 +129,26 @@ describe("orb", () => {
 });
 
 describe("settings", () => {
-  it("opens on 通用 with every control", async () => {
+  it("opens on 额度总览 and keeps general controls available", async () => {
     const wrapper = await mountWith(SettingsView, "?view=settings");
     mounted = wrapper;
-    expect(wrapper.find(".titlebar__title").text()).toBe("通用");
-    expect(wrapper.findAll('[role="switch"]')).toHaveLength(5);
+    expect(wrapper.find(".heading h1").text()).toBe("额度总览");
+    expect(wrapper.findAll(".metric")).toHaveLength(7);
+    await wrapper.get('[data-nav="general"]').trigger("click");
+    expect(wrapper.find(".heading h1").text()).toBe("通用");
+    expect(wrapper.findAll('[role="switch"]')).toHaveLength(6);
     expect(wrapper.findAll('[role="radio"]').map((radio) => radio.text())).toEqual([
       "跟随系统",
       "浅色",
       "深色",
       "星期",
       "日期",
+      "7 天",
+      "14 天",
+      "30 天",
     ]);
     expect(wrapper.text()).toContain("在任务栏显示额度");
-    expect(wrapper.text()).toContain("剩余额度低于");
+    expect(wrapper.text()).toContain("低额度警示颜色");
   });
 
   it("switches pages from the sidebar and lists the sources", async () => {
@@ -134,7 +156,7 @@ describe("settings", () => {
     mounted = wrapper;
     await wrapper.find('[data-nav="sources"]').trigger("click");
     await nextTick();
-    expect(wrapper.find(".titlebar__title").text()).toBe("额度来源");
+    expect(wrapper.find(".heading h1").text()).toBe("额度来源");
     expect(wrapper.text()).toContain("读取 Codex 留在本机的记录");
     expect(wrapper.text()).toContain("运行 agy 自带的用量命令，不消耗额度");
     expect(wrapper.text()).toContain("不读取账号密码或登录凭证");
@@ -144,13 +166,27 @@ describe("settings", () => {
     const wrapper = await mountWith(SettingsView, "?view=settings&page=about");
     mounted = wrapper;
     const text = wrapper.text();
-    for (const expected of ["版本 ", "HikAr131/AgentCD", "给个 Star", "提建议与反馈", "打开日志文件夹", "导出诊断包", "清除本机数据并退出", "如有建议或反馈，欢迎通过以下平台或者到 GitHub Issues 告诉我。", "抖音", "B站", "小红书", "免责声明"])
+    for (const expected of [
+      "版本 ",
+      "HikAr131/AgentCD",
+      "给个 Star",
+      "提建议与反馈",
+      "打开日志文件夹",
+      "导出诊断包",
+      "清除本机数据并退出",
+      "如有建议或反馈，欢迎通过以下平台或者到 GitHub Issues 告诉我。",
+      "抖音",
+      "B站",
+      "小红书",
+      "免责声明",
+    ])
       expect(text).toContain(expected);
-    for (const absent of ["请我喝杯咖啡", "1U", "免费公开分享", "免费给大家使用"]) expect(text).not.toContain(absent);
+    for (const absent of ["请我喝杯咖啡", "1U", "免费公开分享", "免费给大家使用"])
+      expect(text).not.toContain(absent);
     const disclaimer = wrapper.findAll("button").find((button) => button.text().startsWith("免责声明"));
     await disclaimer!.trigger("click");
     await nextTick();
-    expect(wrapper.find(".titlebar__title").text()).toBe("免责声明");
+    expect(wrapper.find(".heading h1").text()).toBe("免责声明");
     expect(wrapper.text()).toContain("第三方组件");
     expect(wrapper.text()).toContain("Resource Han Rounded");
   });

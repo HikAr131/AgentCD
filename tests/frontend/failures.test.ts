@@ -6,7 +6,7 @@ import { failureText, statusLine } from "../../src/logic/sources";
 const zh = dictionary("zh-CN");
 
 const settingsBase: Settings = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   appearance: "system",
   language: "system",
   launchAtLogin: false,
@@ -14,8 +14,12 @@ const settingsBase: Settings = {
   taskbarVisible: true,
   resetStyle: "weekday",
   sources: { codex: true, claude: true, antigravity: true },
-  notifyReset: true,
-  notifyLow: true,
+  orbMode: "always",
+  edgeAutoHide: false,
+  historyEnabled: false,
+  historyDays: 30,
+  alerts: { defaults: {low:[30,20,10,5], before:[],reset:true}, overrides:[] },
+  pause: {mode:"off"},
   lowThreshold: 20,
   promptedVersion: null,
 };

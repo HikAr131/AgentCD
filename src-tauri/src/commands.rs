@@ -1,7 +1,9 @@
 //! Everything the UI can ask the native side to do. Inputs are validated here; errors go back as
 //! short codes the UI turns into text.
 use crate::app::{
-    cleanup, diagnostics, external, i18n,
+    cleanup, diagnostics, external,
+    history::{ClearTarget, Cleared, History, HistoryQuery, HistoryResult, Insights},
+    i18n,
     monitor::AppState,
     paths,
     settings::{self, Settings},
@@ -30,6 +32,83 @@ pub fn state_get(shared: State<'_, Shared>) -> AppState {
     shared.monitor.snapshot()
 }
 
+static READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn complete_handoff(accepted: bool) -> Result<(), &'static str> {
+    if !accepted {
+        return Err("Update handoff failed");
+    }
+    READY.store(true, std::sync::atomic::Ordering::Release);
+    Ok(())
+}
+
+pub fn persist(data: &std::path::Path, next: &Settings) -> Reply<()> {
+    require_ready()?;
+    settings::save(data, next).map_err(|_| code("saveFailed"))
+}
+
+fn require_ready() -> Reply<()> {
+    READY
+        .load(std::sync::atomic::Ordering::Acquire)
+        .then_some(())
+        .ok_or_else(|| code("busy"))
+}
+
+fn require_settings(label: &str) -> Reply<()> {
+    (label == windows::SETTINGS)
+        .then_some(())
+        .ok_or_else(|| code("denied"))
+}
+
+async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Reply<T> + Send + 'static) -> Reply<T> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|_| code("unavailable"))?
+}
+
+#[tauri::command]
+pub async fn insights_get(window: tauri::WebviewWindow, source: SourceId) -> Reply<Insights> {
+    require_settings(window.label())?;
+    blocking(move || {
+        let snapshot = window.state::<Shared>().monitor.snapshot();
+        let state = snapshot
+            .sources
+            .into_iter()
+            .find(|s| s.id == source)
+            .ok_or_else(|| code("unknownSource"))?;
+        window.state::<History>().insights(state)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn history_query(
+    window: tauri::WebviewWindow,
+    query: HistoryQuery,
+) -> Reply<HistoryResult> {
+    require_settings(window.label())?;
+    blocking(move || window.state::<History>().query(query)).await
+}
+
+#[tauri::command]
+pub async fn history_clear(window: tauri::WebviewWindow, target: ClearTarget) -> Reply<Cleared> {
+    require_settings(window.label())?;
+    require_ready()?;
+    blocking(move || {
+        let _guard = lock(&PATCHING);
+        window.state::<History>().clear(target)
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn orb_interaction(window: tauri::WebviewWindow, action: String) -> Reply<()> {
+    if window.label() != windows::ORB || !crate::app::orb::interact(window.app_handle(), &action) {
+        return Err(code("invalidInput"));
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub fn refresh(shared: State<'_, Shared>, source: Option<String>) -> Reply<()> {
     let source = match source.as_deref() {
@@ -55,14 +134,24 @@ pub fn settings_get(app: AppHandle, shared: State<'_, Shared>) -> Settings {
 // Commands that may create a window are async: a synchronous command runs on the main thread, and
 // building a window there deadlocks on Windows.
 #[tauri::command]
-pub async fn settings_patch(app: AppHandle, patch: Map<String, Value>) -> Reply<Settings> {
-    apply_settings_patch(&app, &patch)
+pub async fn settings_patch(
+    window: tauri::WebviewWindow,
+    patch: Map<String, Value>,
+) -> Reply<Settings> {
+    if patch.contains_key("historyEnabled") || patch.contains_key("historyDays") {
+        require_settings(window.label())?;
+        if patch.len() != 1 {
+            return Err(code("invalidHistory"));
+        }
+    }
+    blocking(move || apply_settings_patch(window.app_handle(), &patch)).await
 }
 
 /// Serialises read-modify-write of the settings across concurrent commands.
 static PATCHING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 pub fn apply_settings_patch(app: &AppHandle, patch: &Map<String, Value>) -> Reply<Settings> {
+    require_ready()?;
     let _guard = lock(&PATCHING);
     let shared = app.state::<Shared>();
     let app = app.clone();
@@ -82,14 +171,31 @@ pub fn apply_settings_patch(app: &AppHandle, patch: &Map<String, Value>) -> Repl
         crate::log_warn!("autostart change failed");
         return Err(code("autostartFailed"));
     }
-    if settings::save(&shared.data, &next).is_err() {
+    if persist(&shared.data, &next).is_err() {
         // Keep the system in step with the settings the UI will show again.
         if autostart_changed {
             let _ = set_autostart(before.launch_at_login);
         }
         return Err(code("saveFailed"));
     }
-    *lock(&shared.settings) = next.clone();
+    if before.history_enabled != next.history_enabled
+        || before.history_days != next.history_days
+        || before.sources != next.sources
+    {
+        if let Err(err) = app.state::<History>().configure(&next) {
+            let restored = persist(&shared.data, &before);
+            if autostart_changed {
+                let _ = set_autostart(before.launch_at_login);
+            }
+            restored.map_err(|_| code("saveFailed"))?;
+            return Err(err);
+        }
+    }
+    {
+        let mut current = lock(&shared.settings);
+        *current = next.clone();
+        lock(&shared.notifier).configure(&next, chrono::Utc::now().timestamp_millis());
+    }
     apply_effects(&app, &before, &next);
     Ok(next)
 }
@@ -169,6 +275,7 @@ pub fn repair_login_item(app: &AppHandle) {
 
 /// Stores the version the update window opened for (not patchable from the UI).
 pub fn record_prompted_version(app: &AppHandle, version: &str) -> Reply<()> {
+    require_ready()?;
     let _guard = lock(&PATCHING);
     let shared = app.state::<Shared>();
     let mut next = shared.settings();
@@ -176,7 +283,7 @@ pub fn record_prompted_version(app: &AppHandle, version: &str) -> Reply<()> {
         return Ok(());
     }
     next.prompted_version = Some(version.to_string());
-    settings::save(&shared.data, &next).map_err(|_| code("saveFailed"))?;
+    persist(&shared.data, &next)?;
     *lock(&shared.settings) = next;
     let _ = app.emit("agentcd://settings", with_autostart(app, shared.settings()));
     Ok(())
@@ -189,6 +296,11 @@ fn apply_effects(app: &AppHandle, before: &Settings, next: &Settings) {
     }
     if before.orb_visible != next.orb_visible {
         windows::set_orb_visible(app, next.orb_visible);
+    } else if before.orb_mode != next.orb_mode
+        || before.edge_auto_hide != next.edge_auto_hide
+        || before.sources != next.sources
+    {
+        crate::app::orb::refresh_layout(app);
     }
     for source in SourceId::ALL {
         if before.sources.enabled(source) != next.sources.enabled(source) {
@@ -197,7 +309,10 @@ fn apply_effects(app: &AppHandle, before: &Settings, next: &Settings) {
                 .set_enabled(source, next.sources.enabled(source));
         }
     }
-    if before.language != next.language || before.orb_visible != next.orb_visible {
+    if before.language != next.language
+        || before.orb_visible != next.orb_visible
+        || before.edge_auto_hide != next.edge_auto_hide
+    {
         tray::refresh_menu(app);
     }
     tray::update(app, &shared.monitor.snapshot());
@@ -215,7 +330,10 @@ pub async fn window_show(app: AppHandle, target: String, page: Option<String>) -
         "settings" => {
             let page = match page.as_deref() {
                 None => None,
-                Some(page @ ("general" | "sources" | "about")) => Some(page),
+                Some(
+                    page @ ("overview" | "history" | "habits" | "notifications" | "general"
+                    | "sources" | "about"),
+                ) => Some(page),
                 Some(_) => return Err(code("unknownPage")),
             };
             if !windows::show_settings(&app, page) {
@@ -316,7 +434,21 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let settings_item = MenuItem::with_id(app, "settings", text.settings, true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", text.quit, true, None::<&str>)?;
-    Menu::with_items(app, &[&open, &orb, &settings_item, &separator, &quit])
+    if settings.edge_auto_hide {
+        let item = MenuItem::with_id(
+            app,
+            "disable_edge_hide",
+            text.disable_edge_hide,
+            true,
+            None::<&str>,
+        )?;
+        Menu::with_items(
+            app,
+            &[&open, &orb, &item, &settings_item, &separator, &quit],
+        )
+    } else {
+        Menu::with_items(app, &[&open, &orb, &settings_item, &separator, &quit])
+    }
 }
 
 #[tauri::command]
@@ -325,6 +457,7 @@ pub fn orb_menu(app: AppHandle) -> Reply<()> {
         .get_webview_window(windows::ORB)
         .ok_or_else(|| code("noOrb"))?;
     let menu = app_menu(&app).map_err(|_| code("menuFailed"))?;
+    let _menu = crate::app::orb::hold_menu(&app);
     window.popup_menu(&menu).map_err(|_| code("menuFailed"))
 }
 
@@ -334,6 +467,7 @@ pub fn popup_app_menu(app: &AppHandle) {
         .and_then(|_| app.get_webview_window(windows::ORB))
         .or_else(|| app.get_webview_window(windows::PANEL));
     if let (Some(owner), Ok(menu)) = (owner, app_menu(app)) {
+        let _menu = crate::app::orb::hold_menu(app);
         let _ = owner.popup_menu(&menu);
     }
 }
@@ -345,8 +479,16 @@ pub fn on_menu_event(app: &AppHandle, id: &str) {
             windows::show_panel(app, anchor);
         }
         "orb" => toggle_orb(app),
+        "disable_edge_hide" => {
+            let mut patch = Map::new();
+            patch.insert("edgeAutoHide".into(), Value::Bool(false));
+            let _ = apply_settings_patch(app, &patch);
+        }
+        "overview" | "history" | "notifications" | "habits" => {
+            windows::show_settings(app, Some(id));
+        }
         "settings" => {
-            windows::show_settings(app, None);
+            windows::show_settings(app, Some("general"));
         }
         "quit" => quit(app),
         _ => {}
@@ -372,21 +514,30 @@ pub struct SavedPackage {
     file_name: String,
 }
 
+fn diagnostic_summary(state: &AppState) -> Value {
+    json!({
+        "app": "AgentCD",
+        "version": env!("CARGO_PKG_VERSION"),
+        "os": std::env::consts::OS,
+        "arch": std::env::consts::ARCH,
+        "createdAt": chrono::Local::now().to_rfc3339(),
+        "sources": state.sources.iter().map(|source| json!({
+            "id":source.id,
+            "enabled":source.enabled,
+            "status":source.status,
+            "origin":source.origin,
+            "errorKind":source.error.as_ref().map(|error|error.kind),
+        })).collect::<Vec<_>>(),
+    })
+}
+
 #[tauri::command]
 pub async fn diagnostics_save(
     app: AppHandle,
     shared: State<'_, Shared>,
     note: String,
 ) -> Reply<SavedPackage> {
-    let summary = json!({
-        "app": "AgentCD",
-        "version": env!("CARGO_PKG_VERSION"),
-        "os": std::env::consts::OS,
-        "arch": std::env::consts::ARCH,
-        "createdAt": chrono::Local::now().to_rfc3339(),
-        "settings": shared.settings(),
-        "state": shared.monitor.snapshot(),
-    });
+    let summary = diagnostic_summary(&shared.monitor.snapshot());
     let bytes = diagnostics::build(&note, &summary, &paths::logs_dir(&shared.data))
         .map_err(|_| code("buildFailed"))?;
     let folder = app
@@ -415,14 +566,18 @@ pub fn diagnostics_reveal(shared: State<'_, Shared>) -> Reply<()> {
 }
 
 #[tauri::command]
-pub fn data_reset(app: AppHandle) -> Reply<()> {
+pub fn data_reset(app: AppHandle, window: tauri::WebviewWindow) -> Reply<()> {
     // Nothing changes unless the helper that deletes the folder is running.
-    cleanup::spawn_helper().map_err(|_| code("helperFailed"))?;
+    require_ready()?;
+    require_settings(window.label())?;
+    let lang = i18n::resolve(app.state::<Shared>().settings().language);
+    cleanup::spawn_helper(lang).map_err(|_| code("helperFailed"))?;
     // The login item would start AgentCD again and recreate the folder.
     if app.autolaunch().disable().is_err() {
         crate::log_warn!("data reset: login item could not be removed");
     }
     crate::log_info!("data reset requested; quitting");
+    app.state::<History>().shutdown();
     app.state::<Shared>().monitor.stop();
     app.exit(0);
     Ok(())
@@ -457,6 +612,64 @@ pub fn app_quit(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn diagnostics_only_export_source_health() {
+        use crate::app::monitor::{ErrorInfo, ErrorKind, Monitor, Status};
+        use agentcd_core::{QuotaWindow, WindowKind};
+
+        let mut state = Monitor::new(|_| true).snapshot();
+        let source = &mut state.sources[0];
+        source.status = Status::Ok;
+        source.observed_ms = Some(123456789);
+        source.plan = Some("private-plan".into());
+        source.error = Some(ErrorInfo {
+            kind: ErrorKind::Environment,
+            code: "private-code".into(),
+        });
+        source.windows.push(QuotaWindow {
+            kind: WindowKind::SevenDay,
+            name: Some("private-model".into()),
+            minutes: Some(10080),
+            used_percent: 23.45,
+            resets_at_ms: Some(987654321),
+        });
+        let summary = diagnostic_summary(&state);
+        assert_eq!(summary.as_object().unwrap().len(), 6);
+        assert_eq!(
+            summary["sources"][0],
+            json!({
+                "id": state.sources[0].id,
+                "enabled": true,
+                "status": "ok",
+                "origin": null,
+                "errorKind": "environment"
+            })
+        );
+        assert!(!summary.to_string().contains("private-"));
+    }
+
+    #[test]
+    fn failed_handoff_keeps_legacy_preferences_byte_for_byte() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let bytes = br#"{"schemaVersion":1,"notifyLow":false,"lowThreshold":10}"#;
+        std::fs::write(&path, bytes).unwrap();
+        let candidate = settings::load(dir.path()).settings;
+        assert_eq!(candidate.schema_version, 2);
+        assert!(complete_handoff(false).is_err());
+        assert_eq!(persist(dir.path(), &candidate), Err(code("busy")));
+        assert_eq!(std::fs::read(path).unwrap(), bytes);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn only_the_settings_window_can_access_history() {
+        assert!(require_settings("settings").is_ok());
+        for label in ["panel", "update", "orb", "", "settings-x"] {
+            assert!(require_settings(label).is_err());
+        }
+    }
 
     #[test]
     fn login_item_format_matches_the_autostart_plugin() {

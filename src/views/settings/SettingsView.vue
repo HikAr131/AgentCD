@@ -4,24 +4,36 @@ import logoUrl from "../../assets/brand/logo-64.png";
 import { setFailureReporter } from "../../app/actions";
 import { currentWindow, initialSettingsPage } from "../../app/environment";
 import { requestFeedback, watchPendingFeedback } from "../../app/feedback";
-import { onNavigate } from "../../bridge/commands";
+import { onNavigate, refresh } from "../../bridge/commands";
 import type { SettingsPage } from "../../bridge/contract";
-import { connect } from "../../bridge/store";
+import { updatedAgo } from "../../logic/time";
+import { connect, anyRefreshing, settings, now, enabledSources } from "../../bridge/store";
 import { connectUpdate, updateAvailable } from "../../bridge/update";
 import { messages } from "../../i18n";
 import UiIcon from "../../ui/UiIcon.vue";
 import UiToastHost from "../../ui/UiToastHost.vue";
 import UiWindowControls from "../../ui/UiWindowControls.vue";
 import type { IconName } from "../../ui/icons";
+import { copy } from "../../i18n/analysis";
+import { attempt } from "../../app/actions";
+import UiIconButton from "../../ui/UiIconButton.vue";
+import NotificationsPage from "./NotificationsPage.vue";
+import AnalyticsPage from "./AnalyticsPage.vue";
+import { isPaused } from "./notificationRules";
 import AboutPage from "./AboutPage.vue";
 import DisclaimerPage from "./DisclaimerPage.vue";
 import FeedbackDialog from "./FeedbackDialog.vue";
 import GeneralPage from "./GeneralPage.vue";
 import SourcesPage from "./SourcesPage.vue";
 
-// 720 x 480 fixed, frameless. Sidebar with three pages and 反馈问题 pinned at the bottom; the
-// title row carries the page name and the window buttons and doubles as the drag region.
 const m = messages;
+const latest = computed(() => {
+  const valid = enabledSources.value.map((s) =>
+    s.status === "ok" && !s.error && s.observedMs && s.observedMs <= now.value ? s.observedMs : 0,
+  );
+  const at = Math.max(0, ...valid);
+  return at ? updatedAgo(at, now.value, m.value) : null;
+});
 const page = ref<SettingsPage>(initialSettingsPage());
 const subpage = ref<"disclaimer" | null>(null);
 const feedbackOpen = ref(false);
@@ -29,8 +41,12 @@ const scroller = ref<HTMLElement | null>(null);
 const disposers: (() => void)[] = [];
 
 const pages = computed<{ id: SettingsPage; icon: IconName; label: string }[]>(() => [
-  { id: "general", icon: "settings", label: m.value.settings.nav.general },
+  { id: "overview", icon: "home", label: m.value.settings.nav.overview },
+  { id: "history", icon: "trend", label: m.value.settings.nav.history },
+  { id: "habits", icon: "history", label: m.value.settings.nav.habits },
+  { id: "notifications", icon: "sound", label: m.value.settings.nav.notifications },
   { id: "sources", icon: "list", label: m.value.settings.nav.sources },
+  { id: "general", icon: "settings", label: m.value.settings.nav.general },
   { id: "about", icon: "about", label: m.value.settings.nav.about },
 ]);
 const title = computed(() =>
@@ -56,9 +72,7 @@ function onNavKey(event: KeyboardEvent, index: number) {
   event.preventDefault();
   const list = pages.value;
   const next = list[(moves[event.key] + list.length) % list.length];
-  void go(next.id).then(() =>
-    document.querySelector<HTMLElement>(`[data-nav="${next.id}"]`)?.focus(),
-  );
+  void go(next.id).then(() => document.querySelector<HTMLElement>(`[data-nav="${next.id}"]`)?.focus());
 }
 
 onMounted(async () => {
@@ -81,24 +95,28 @@ onBeforeUnmount(() => {
         <span>{{ m.app.name }}</span>
       </div>
       <nav class="sidebar__nav">
-        <button
-          v-for="(item, index) in pages"
-          :key="item.id"
-          type="button"
-          class="nav-item"
-          :class="{ 'is-active': page === item.id }"
-          :data-nav="item.id"
-          :aria-current="page === item.id ? 'page' : undefined"
-          @click="go(item.id)"
-          @keydown="onNavKey($event, index)"
-        >
-          <UiIcon :name="item.icon" :size="18" />
-          <span class="nav-item__label">{{ item.label }}</span>
-          <template v-if="item.id === 'about' && updateAvailable">
-            <span class="nav-item__dot" aria-hidden="true" />
-            <span class="sr-only">{{ m.update.navBadge }}</span>
-          </template>
-        </button>
+        <template v-for="(item, index) in pages" :key="item.id">
+          <div v-if="item.id === 'notifications'" class="sidebar__caption">{{ m.settings.nav.label }}</div>
+          <button
+            type="button"
+            class="nav-item"
+            :class="{ 'is-active': page === item.id }"
+            :data-nav="item.id"
+            :aria-current="page === item.id ? 'page' : undefined"
+            @click="go(item.id)"
+            @keydown="onNavKey($event, index)"
+          >
+            <UiIcon :name="item.icon" :size="18" />
+            <span class="nav-item__label">{{ item.label }}</span>
+            <small v-if="item.id === 'notifications' && settings && isPaused(settings.pause, now)">{{
+              copy.pause
+            }}</small>
+            <template v-if="item.id === 'about' && updateAvailable">
+              <span class="nav-item__dot" aria-hidden="true" />
+              <span class="sr-only">{{ m.update.navBadge }}</span>
+            </template>
+          </button>
+        </template>
       </nav>
       <div class="sidebar__foot">
         <button type="button" class="nav-item" aria-haspopup="dialog" @click="requestFeedback()">
@@ -120,20 +138,41 @@ onBeforeUnmount(() => {
         >
           <UiIcon name="chevron-left" :size="16" />
         </button>
-        <h1 class="titlebar__title">{{ title }}</h1>
+        <span class="titlebar__title" data-tauri-drag-region />
         <UiWindowControls
           class="titlebar__controls"
           :minimize-label="m.settings.windowControls.minimize"
           :close-label="m.settings.windowControls.close"
+          :maximize-label="m.settings.windowControls.maximize"
+          @maximize="currentWindow.toggleMaximize()"
           @minimize="currentWindow.minimize()"
           @close="currentWindow.close()"
         />
       </header>
       <div ref="scroller" class="content">
-        <DisclaimerPage v-if="subpage === 'disclaimer'" />
-        <GeneralPage v-else-if="page === 'general'" />
-        <SourcesPage v-else-if="page === 'sources'" />
-        <AboutPage v-else @disclaimer="openDisclaimer" />
+        <div class="paper">
+          <div class="heading">
+            <h1>{{ title }}</h1>
+            <span v-if="page === 'overview' && latest" class="last-update">{{ latest }}</span>
+            <UiIconButton
+              v-if="page === 'overview' || page === 'sources'"
+              icon="refresh"
+              :spinning="anyRefreshing"
+              :label="m.panel.refresh"
+              @click="attempt(m.failure.connection, () => refresh())"
+            />
+          </div>
+          <DisclaimerPage v-if="subpage === 'disclaimer'" />
+          <AnalyticsPage
+            v-else-if="page === 'overview' || page === 'history' || page === 'habits'"
+            :page="page"
+            @go="go"
+          />
+          <NotificationsPage v-else-if="page === 'notifications'" />
+          <GeneralPage v-else-if="page === 'general'" />
+          <SourcesPage v-else-if="page === 'sources'" @go="go" />
+          <AboutPage v-else @disclaimer="openDisclaimer" />
+        </div>
       </div>
     </main>
 
@@ -145,7 +184,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .settings {
   display: grid;
-  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  grid-template-columns: clamp(184px, 17vw, 204px) minmax(0, 1fr);
   width: 100%;
   height: 100%;
   background: var(--bg-window);
@@ -154,7 +193,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: 0 var(--space-2) var(--space-3);
+  padding: 8px 14px var(--space-3);
   background: var(--bg-sidebar);
   border-right: 1px solid var(--separator);
 }
@@ -163,12 +202,15 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: var(--space-2);
   flex-shrink: 0;
-  height: var(--titlebar-height);
+  height: 68px;
+  font-size: 19px;
   padding: 0 var(--space-2);
   color: var(--text);
 }
 .sidebar__brand img {
   pointer-events: none;
+  width: 34px;
+  height: 34px;
 }
 .sidebar__nav {
   display: grid;
@@ -269,5 +311,53 @@ onBeforeUnmount(() => {
   overscroll-behavior: contain;
   padding: var(--space-1) var(--space-5) var(--space-5);
   scrollbar-gutter: stable;
+}
+.sidebar__caption {
+  color: var(--muted);
+  font-size: var(--text-caption);
+  margin: 22px 12px 4px;
+}
+.sidebar__nav {
+  overflow-y: auto;
+}
+.nav-item {
+  min-height: 37px;
+}
+.nav-item small {
+  color: var(--muted);
+  margin-left: auto;
+}
+.content {
+  padding-inline: 24px;
+}
+.paper {
+  max-width: 896px;
+  margin: 0 auto;
+}
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 36px;
+  margin-bottom: 20px;
+}
+.last-update {
+  margin-left: auto;
+  margin-right: 12px;
+  font-size: var(--text-caption);
+  color: var(--muted);
+}
+.heading h1 {
+  font-size: 24px;
+  letter-spacing: -0.035em;
+  line-height: 1.35;
+}
+@media (max-height: 680px) {
+  .heading {
+    margin-bottom: 12px;
+  }
+  .sidebar__brand {
+    height: 54px;
+  }
 }
 </style>

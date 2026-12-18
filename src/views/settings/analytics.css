@@ -1,0 +1,309 @@
+.analytics .surface {
+  background: var(--bg-group);
+  border-radius: var(--radius-card);
+}
+.analytics .hero {
+  padding: 0 24px;
+}
+.analytics .hero-body {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 144px minmax(180px, auto) minmax(38%, 1fr);
+  gap: 24px;
+  min-height: 198px;
+  padding: 22px 0;
+}
+.analytics .hero-intro {
+  overflow-wrap: anywhere;
+}
+.analytics .hero-intro h2 {
+  font-size: 21px;
+  line-height: 1.35;
+  margin: 9px 0 6px;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.analytics .dial {
+  width: 100%;
+  position: relative;
+}
+.analytics .dial svg {
+  display: block;
+  width: 100%;
+}
+.analytics .dial > div {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+.analytics .dial span {
+  font-size: 34px;
+  line-height: 1.4;
+  letter-spacing: -0.035em;
+  color: var(--text);
+}
+.analytics .dial small {
+  font-size: 22px;
+}
+.analytics .observed {
+  justify-self: end;
+  text-align: right;
+  line-height: 1.8;
+}
+.analytics .warning {
+  color: var(--warning-text);
+}
+.analytics .muted,
+.analytics .brand small,
+.analytics .metric small,
+.analytics .bottom-note,
+.analytics .section-title > span,
+.analytics .unavailable,
+.analytics .summary,
+.analytics .empty,
+.analytics .histogram small,
+.analytics .hour-caption span {
+  color: var(--muted);
+}
+.analytics .hero-intro p,
+.analytics .observed,
+.analytics .brand small,
+.analytics .metric small,
+.analytics .bottom-note,
+.analytics .section-title > span,
+.analytics .summary,
+.analytics .histogram small,
+.analytics .hour-caption span {
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+}
+.analytics .summary,
+.analytics .section-title,
+.analytics .hour-caption,
+.analytics .storage,
+.analytics .filters,
+.analytics .bottom-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.analytics .summary {
+  gap: 4px 18px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--separator);
+  min-height: 56px;
+  padding: 8px 0;
+}
+.analytics .summary b,
+.analytics .metric b,
+.analytics .brand strong {
+  font-weight: 500;
+  color: var(--text);
+}
+.analytics .summary b {
+  font-size: 14px;
+  margin-inline-start: 4px;
+}
+.analytics .summary button,
+.analytics .filters > :last-child:nth-child(3) {
+  margin-left: auto;
+}
+.analytics .section-title {
+  justify-content: space-between;
+  margin: 22px 3px 10px;
+  min-height: 28px;
+}
+.analytics .section-title h2 {
+  font-size: 15px;
+}
+.analytics .section-title > span {
+  text-align: end;
+}
+.analytics .providers {
+  padding-inline: 20px;
+}
+.analytics .provider {
+  display: grid;
+  grid-template-columns: 19% minmax(0, 1fr);
+  gap: 4px;
+  align-items: start;
+  padding: 12px 0;
+}
+.analytics .provider + .provider {
+  border-top: 1px solid var(--separator);
+}
+.analytics .brand {
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+  padding: 9px 6px 0 0;
+}
+.analytics .brand strong {
+  font-size: 16px;
+  line-height: 21px;
+}
+.analytics .metric {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(110px, 1fr) minmax(76px, 1.5fr) 54px minmax(128px, 1fr) 16px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 6px;
+  min-height: 40px;
+  border-radius: var(--radius-control);
+  text-align: start;
+  transition: background-color var(--duration-fast) var(--ease-out);
+  overflow-wrap: anywhere;
+}
+.analytics .metric b,
+.analytics .metric small {
+  text-align: right;
+}
+.analytics .metric:hover {
+  background: var(--fill-hover);
+}
+.analytics .metric .ui-icon {
+  color: var(--muted);
+}
+.analytics .metric[aria-pressed="true"],
+.analytics .metric[aria-pressed="true"] b,
+.analytics .metric[aria-pressed="true"] .ui-icon {
+  color: var(--accent-text);
+}
+.analytics .metric[data-tone="low"] b {
+  color: var(--warning-text);
+}
+.analytics .metric[data-tone="empty"] b {
+  color: var(--danger-text);
+}
+.analytics .track {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  background: var(--track);
+}
+.analytics .track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+.analytics .metric[data-tone="low"] .track i {
+  background: var(--warning);
+}
+.analytics .unavailable {
+  padding: 12px 6px;
+}
+.analytics .bottom-note {
+  margin-top: 16px;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.analytics .storage {
+  color: var(--danger-text);
+  padding: 10px 14px;
+  border-radius: var(--radius-control);
+  background: var(--danger-tint);
+  margin-bottom: 16px;
+  justify-content: space-between;
+}
+.analytics .empty {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 14px;
+  min-height: 200px;
+  padding: 32px;
+  text-align: center;
+  margin-top: 18px;
+}
+.analytics .filters {
+  flex-wrap: wrap;
+}
+.analytics .filters > :nth-child(-n + 2) {
+  min-width: 144px;
+}
+.analytics .histogram {
+  padding: 20px 24px;
+}
+.analytics .hour-caption {
+  justify-content: space-between;
+}
+.analytics .hour-caption h2 {
+  font-size: 18px;
+}
+.analytics .hours {
+  height: 170px;
+  display: flex;
+  gap: 3px;
+  margin: 12px 0;
+}
+.analytics .hours button {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  padding: 0 0 24px;
+  border-radius: 4px;
+}
+.analytics .hours button:hover,
+.analytics .hours button[aria-pressed="true"] {
+  background: var(--fill-hover);
+}
+.analytics .hours i {
+  width: 66%;
+  min-height: 3px;
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: 4px 4px 0 0;
+}
+.analytics .hours button[aria-pressed="true"] i {
+  background: var(--accent);
+}
+.analytics .hours button.missing i {
+  background: repeating-linear-gradient(-45deg, var(--track) 0 2px, transparent 2px 4px);
+  min-height: 12px;
+}
+.analytics .hours small {
+  position: absolute;
+  bottom: 0;
+}
+@media (max-width: 1060px), (max-height: 680px) {
+  .analytics .provider {
+    padding: 8px 0;
+  }
+  .analytics .metric {
+    min-height: 36px;
+    gap: 8px;
+  }
+  .analytics .hero {
+    padding: 0 18px;
+  }
+  .analytics .hero-body {
+    min-height: 158px;
+    padding: 16px 0;
+    grid-template-columns: 118px minmax(170px, auto) minmax(34%, 1fr);
+    gap: 16px;
+  }
+  .analytics .hero-intro h2 {
+    font-size: 19px;
+  }
+  .analytics .dial span {
+    font-size: 28px;
+  }
+  .analytics .section-title {
+    margin-top: 16px;
+  }
+  .analytics .summary {
+    gap: 4px 10px;
+    min-height: 46px;
+  }
+}
+
+.analytics .compare {
+  margin-bottom: 5px;
+}

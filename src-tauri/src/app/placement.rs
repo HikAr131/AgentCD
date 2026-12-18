@@ -1,25 +1,7 @@
 //! Where the panel opens next to the tray icon, and whether a saved position is still on screen.
 //! Physical pixels throughout.
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Rect {
-    pub x: f64,
-    pub y: f64,
-    pub width: f64,
-    pub height: f64,
-}
-
-impl Rect {
-    pub fn right(&self) -> f64 {
-        self.x + self.width
-    }
-    pub fn bottom(&self) -> f64 {
-        self.y + self.height
-    }
-    pub fn contains(&self, x: f64, y: f64) -> bool {
-        x >= self.x && x < self.right() && y >= self.y && y < self.bottom()
-    }
-}
+pub use agentcd_core::placement::{Display, Rect};
 
 /// Opens above an icon in the lower half of the work area (Windows taskbar), below one in the
 /// upper half (macOS menu bar, top taskbar); centred on the icon and kept inside the work area.

@@ -1,7 +1,7 @@
 //! The windows: the tray panel, the floating orb, the settings window and the update window.
 use crate::app::{
-    paths,
-    placement::{self, Rect},
+    orb, paths,
+    placement::{self, Display, Rect},
     settings::Appearance,
     state::{lock, Anchor, Shared},
     window_state,
@@ -9,8 +9,8 @@ use crate::app::{
 use serde_json::json;
 use std::time::{Duration, Instant};
 use tauri::{
-    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, Theme, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder, WindowEvent,
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, Theme, WebviewUrl,
+    WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 
 pub const PANEL: &str = "panel";
@@ -21,7 +21,8 @@ pub const UPDATE: &str = "update";
 const PANEL_WIDTH: f64 = 360.0;
 const PANEL_MIN_HEIGHT: f64 = 120.0;
 const PANEL_MAX_HEIGHT: f64 = 560.0;
-const SETTINGS_SIZE: (f64, f64) = (720.0, 480.0);
+const SETTINGS_SIZE: (f64, f64) = (1200.0, 800.0);
+pub(super) const SETTINGS_MIN: (f64, f64) = (960.0, 600.0);
 const UPDATE_WIDTH: f64 = 420.0;
 const UPDATE_HEIGHT: f64 = 240.0;
 const UPDATE_MIN_HEIGHT: f64 = 180.0;
@@ -71,24 +72,39 @@ fn builder_at<'a>(
     builder
 }
 
-fn work_areas(app: &AppHandle) -> Vec<Rect> {
+fn screen(monitor: &tauri::Monitor) -> Display {
+    let area = monitor.work_area();
+    Display {
+        bounds: Rect {
+            x: f64::from(monitor.position().x),
+            y: f64::from(monitor.position().y),
+            width: f64::from(monitor.size().width),
+            height: f64::from(monitor.size().height),
+        },
+        work: Rect {
+            x: f64::from(area.position.x),
+            y: f64::from(area.position.y),
+            width: f64::from(area.size.width),
+            height: f64::from(area.size.height),
+        },
+        scale: monitor.scale_factor(),
+    }
+}
+
+pub(super) fn displays(app: &AppHandle) -> (Vec<Display>, Vec<Option<String>>) {
     app.available_monitors()
         .unwrap_or_default()
         .iter()
-        .map(|monitor| {
-            let area = monitor.work_area();
-            Rect {
-                x: f64::from(area.position.x),
-                y: f64::from(area.position.y),
-                width: f64::from(area.size.width),
-                height: f64::from(area.size.height),
-            }
-        })
-        .collect()
+        .map(|monitor| (screen(monitor), monitor.name().cloned()))
+        .filter(|(m, _)| m.work.width >= 1. && m.work.height >= 1. && m.scale > 0.)
+        .unzip()
+}
+
+pub(super) fn primary(app: &AppHandle) -> Option<Display> {
+    app.primary_monitor().ok().flatten().as_ref().map(screen)
 }
 
 fn work_area_at(app: &AppHandle, x: f64, y: f64) -> Option<Rect> {
-    let areas = work_areas(app);
     let monitor = app
         .monitor_from_point(x, y)
         .ok()
@@ -101,12 +117,7 @@ fn work_area_at(app: &AppHandle, x: f64, y: f64) -> Option<Rect> {
         width: f64::from(area.size.width),
         height: f64::from(area.size.height),
     };
-    Some(
-        areas
-            .into_iter()
-            .find(|candidate| *candidate == rect)
-            .unwrap_or(rect),
-    )
+    Some(rect)
 }
 
 fn primary_work_area(app: &AppHandle) -> Option<Rect> {
@@ -139,6 +150,10 @@ pub fn create_panel(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     window.on_window_event(move |event| {
         if let WindowEvent::Focused(false) = event {
             hide_panel(&handle);
+        } else if matches!(event, WindowEvent::ScaleFactorChanged { .. }) {
+            if let Some(panel) = handle.get_webview_window(PANEL) {
+                place_panel(&handle, &panel);
+            }
         }
     });
     Ok(window)
@@ -236,7 +251,7 @@ pub fn create_orb(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         return Ok(window);
     }
     let window = builder(app, ORB)
-        .inner_size(220.0, 96.0)
+        .inner_size(220.0, 108.0)
         .resizable(false)
         .decorations(false)
         .transparent(true)
@@ -247,71 +262,29 @@ pub fn create_orb(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .build()?;
     let handle = app.clone();
     window.on_window_event(move |event| {
-        if let WindowEvent::Moved(position) = event {
-            let shared = handle.state::<Shared>();
-            lock(&shared.ui).orb_position = Some((f64::from(position.x), f64::from(position.y)));
+        if matches!(event, WindowEvent::ScaleFactorChanged { .. }) {
+            orb::refresh_layout(&handle);
         }
     });
     Ok(window)
 }
 
-fn place_orb(app: &AppHandle, window: &WebviewWindow) {
-    let size = window
-        .outer_size()
-        .map(|size| (f64::from(size.width), f64::from(size.height)))
-        .unwrap_or((220.0, 96.0));
-    let saved = window_state::load(&app.state::<Shared>().data).orb;
-    let works = work_areas(app);
-    let origin = saved
-        .filter(|position| placement::visible_on(*position, size, &works))
-        .or_else(|| {
-            let scale = window.scale_factor().unwrap_or(1.0);
-            primary_work_area(app).map(|work| placement::corner_origin(size, work, 24.0 * scale))
-        });
-    if let Some((x, y)) = origin {
-        let _ = window.set_position(PhysicalPosition::new(x as i32, y as i32));
-        lock(&app.state::<Shared>().ui).orb_position = Some((x, y));
-    }
-}
-
 pub fn set_orb_visible(app: &AppHandle, visible: bool) {
-    if visible {
-        let Ok(window) = create_orb(app) else { return };
-        if !window.is_visible().unwrap_or(false) {
-            place_orb(app, &window);
-            let _ = window.show();
-        }
-    } else if let Some(window) = app.get_webview_window(ORB) {
-        save_orb_position(app);
-        let _ = window.hide();
+    if visible && create_orb(app).is_err() {
+        crate::log_warn!("floating window could not be created");
+        return;
     }
+    orb::refresh_layout(app);
 }
 
 pub fn fit_orb(app: &AppHandle, width: f64, height: f64) {
-    let Some(window) = app.get_webview_window(ORB) else {
-        return;
-    };
-    let size = LogicalSize::new(
-        width.clamp(40.0, 640.0).round(),
-        height.clamp(40.0, 240.0).round(),
+    orb::measure(
+        app,
+        (
+            width.clamp(40., 640.).round(),
+            height.clamp(40., 240.).round(),
+        ),
     );
-    let _ = window.set_size(size);
-    // Growing keeps the top-left corner; pull the orb back inside the work area it sits in.
-    let (Ok(position), Ok(outer)) = (window.outer_position(), window.outer_size()) else {
-        return;
-    };
-    let (x, y) = (f64::from(position.x), f64::from(position.y));
-    let Some(work) = work_areas(app).into_iter().find(|work| work.contains(x, y)) else {
-        return;
-    };
-    let (clamped_x, clamped_y) = placement::keep_inside(
-        (x, y),
-        (f64::from(outer.width), f64::from(outer.height)),
-        work,
-    );
-    if (clamped_x, clamped_y) != (x, y) {
-        let _ = window.set_position(PhysicalPosition::new(clamped_x as i32, clamped_y as i32));
-    }
 }
 
 pub fn orb_rect(app: &AppHandle) -> Option<Rect> {
@@ -329,48 +302,84 @@ pub fn orb_rect(app: &AppHandle) -> Option<Rect> {
     })
 }
 
-/// Writes the orb position when it changed since the last write.
+/// Called before exit and update handoff. Never save a handle or an in-progress drag.
 pub fn save_orb_position(app: &AppHandle) {
-    let shared = app.state::<Shared>();
-    let position = {
-        let mut ui = lock(&shared.ui);
-        match ui.orb_position {
-            Some(position) if ui.orb_saved_position != Some(position) => {
-                ui.orb_saved_position = Some(position);
-                position
-            }
-            _ => return,
-        }
-    };
-    let _ = window_state::save(
-        &shared.data,
-        &window_state::WindowState {
-            orb: Some(position),
-        },
-    );
+    orb::save_pending(app);
+    if let Some(window) = app.get_webview_window(SETTINGS) {
+        save_main(&window);
+    }
 }
 
 // ---------------------------------------------------------------- settings
 
+fn current_main(window: &WebviewWindow) -> Option<window_state::Main> {
+    if window.is_maximized().unwrap_or(true) || window.is_minimized().unwrap_or(true) {
+        return None;
+    }
+    let position = window.outer_position().ok()?;
+    let size = window
+        .inner_size()
+        .ok()?
+        .to_logical::<f64>(window.scale_factor().ok()?);
+    Some(window_state::Main {
+        x: position.x as f64,
+        y: position.y as f64,
+        width: size.width.round().max(SETTINGS_MIN.0),
+        height: size.height.round().max(SETTINGS_MIN.1),
+    })
+}
+
+fn save_main(window: &WebviewWindow) {
+    let shared = window.state::<Shared>();
+    if let Some(main) = current_main(window).or_else(|| lock(&shared.ui).main_normal) {
+        let _ = window_state::update(&shared.data, |s| s.main = Some(main));
+    }
+}
+
+fn main_rect(app: &AppHandle, saved: Option<window_state::Main>) -> Option<Rect> {
+    let (areas, _) = displays(app);
+    let surface = saved
+        .and_then(|m| areas.iter().copied().find(|d| d.work.contains(m.x, m.y)))
+        .or_else(|| primary(app))
+        .or_else(|| areas.first().copied())?;
+    let placement = saved.map(|m| ((m.x, m.y), (m.width, m.height)));
+    Some(surface.main_window(placement, SETTINGS_SIZE, SETTINGS_MIN))
+}
+
+fn position_main(window: &WebviewWindow, target: Rect) {
+    let _ = window.set_position(PhysicalPosition::new(target.x as i32, target.y as i32));
+    let _ = window.set_size(PhysicalSize::new(target.width as u32, target.height as u32));
+}
+
+pub(super) fn keep_main_visible(app: &AppHandle) {
+    let Some(window) = app.get_webview_window(SETTINGS) else {
+        return;
+    };
+    let Some(saved) = current_main(&window) else {
+        return;
+    };
+    if let Some(target) = main_rect(app, Some(saved)) {
+        position_main(&window, target);
+    }
+}
+
 /// `false` when the window could not be created (the panel then stays where it was).
 pub fn show_settings(app: &AppHandle, page: Option<&str>) -> bool {
+    let page = page.unwrap_or("overview");
     let window = match app.get_webview_window(SETTINGS) {
         Some(window) => {
-            if let Some(page) = page {
-                let _ = app.emit_to(SETTINGS, "agentcd://navigate", json!({ "page": page }));
-            }
+            let _ = app.emit_to(SETTINGS, "agentcd://navigate", json!({ "page": page }));
             window
         }
         None => {
             // A new window is not listening yet: it reads its first page from the address.
-            let document = match page {
-                Some(page) => format!("index.html?page={page}"),
-                None => "index.html".to_string(),
-            };
+            let document = format!("index.html?page={page}");
+            let target = main_rect(app, window_state::load(&app.state::<Shared>().data).main);
             let Ok(window) = builder_at(app, SETTINGS, &document)
                 .inner_size(SETTINGS_SIZE.0, SETTINGS_SIZE.1)
-                .resizable(false)
-                .maximizable(false)
+                .min_inner_size(SETTINGS_MIN.0, SETTINGS_MIN.1)
+                .resizable(true)
+                .maximizable(true)
                 .decorations(false)
                 .shadow(true)
                 .center()
@@ -379,11 +388,22 @@ pub fn show_settings(app: &AppHandle, page: Option<&str>) -> bool {
                 crate::log_warn!("settings window could not be created");
                 return false;
             };
+            if let Some(target) = target {
+                position_main(&window, target);
+            }
             let handle = window.clone();
             window.on_window_event(move |event| {
                 if let WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
+                    save_main(&handle);
                     let _ = handle.hide();
+                } else if matches!(event, WindowEvent::Focused(false)) {
+                    save_main(&handle);
+                } else if matches!(event, WindowEvent::Moved(_) | WindowEvent::Resized(_)) {
+                    if let Some(main) = current_main(&handle) {
+                        let shared = handle.state::<Shared>();
+                        lock(&shared.ui).main_normal = Some(main);
+                    }
                 }
             });
             window

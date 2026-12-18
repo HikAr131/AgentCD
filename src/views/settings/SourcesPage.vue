@@ -1,5 +1,13 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { requestedSource } from "./selection";
+import { sourceAlertStatus } from "./notificationRules";
+import { useAlertCatalog } from "./notificationScope";
+import { copy as c } from "../../i18n/analysis";
+import { refresh } from "../../bridge/commands";
+import { isFresh } from "../../logic/windows";
+import UiButton from "../../ui/UiButton.vue";
+import UiIconButton from "../../ui/UiIconButton.vue";
 import { attempt } from "../../app/actions";
 import { SOURCE_IDS, type SourceId, type SourceOrigin, type SourceState } from "../../bridge/contract";
 import { now, setSourceEnabled, settings, sources } from "../../bridge/store";
@@ -9,7 +17,11 @@ import UiGroup from "../../ui/UiGroup.vue";
 import UiRow from "../../ui/UiRow.vue";
 import UiSwitch from "../../ui/UiSwitch.vue";
 
-// 额度来源: which agents AgentCD reads, where each number comes from and how fresh it is.
+const emit = defineEmits<{ go: [page: "overview"] }>();
+function view(id: SourceId) {
+  requestedSource.value = id;
+  emit("go", "overview");
+}
 const m = messages;
 
 function readFrom(id: SourceId, state: SourceState | undefined): string {
@@ -26,6 +38,9 @@ function readFrom(id: SourceId, state: SourceState | undefined): string {
 function liveStatus(state: SourceState | undefined): string | null {
   if (!state || !state.enabled) return null;
   const copy = m.value.settings.sources.state;
+  if (state.error) return copy.error;
+  if (state.status === "ok" && !isFresh(state, now.value))
+    return c.value.old + " · " + updatedAgo(state.observedMs, now.value, m.value);
   switch (state.status) {
     case "ok":
       return updatedAgo(state.observedMs, now.value, m.value);
@@ -40,15 +55,34 @@ function liveStatus(state: SourceState | undefined): string | null {
   }
 }
 
+const catalogs = SOURCE_IDS.map((id) => useAlertCatalog(() => {
+  const state = sources.value.find((item) => item.id === id);
+  return state?.enabled && state.status === "ok" && !state.error && state.windows.length ? id : undefined;
+}).catalog);
+
 const rows = computed(() =>
-  SOURCE_IDS.map((id) => {
+  SOURCE_IDS.map((id, index) => {
     const state = sources.value.find((item) => item.id === id);
+    const alert = state && settings.value
+      ? sourceAlertStatus(settings.value, state, now.value, catalogs[index].value)
+      : undefined;
     return {
       id,
+      alert: alert
+        ? {
+            disabled: c.value.disabled,
+            missing: c.value.missingWindow,
+            active: c.value.active,
+            off: c.value.alertsOff,
+            paused: c.value.paused,
+          }[alert]
+        : null,
+      refreshing: state?.refreshing,
+      view: state?.enabled && state.windows.length && !state.error,
       name: m.value.sources[id],
       detail: readFrom(id, state),
       status: liveStatus(state),
-      error: state?.enabled === true && state.status === "error",
+      error: state?.enabled === true && (!!state.error || state.status === "error"),
       enabled: settings.value?.sources[id] ?? state?.enabled ?? true,
     };
   }),
@@ -66,9 +100,20 @@ function toggle(id: SourceId, value: boolean) {
         <template #subtitle>
           {{ row.detail
           }}<template v-if="row.status"
-            >{{ m.common.listJoiner }}<span class="num" :class="{ 'is-error': row.error }">{{ row.status }}</span></template
+            >{{ m.common.listJoiner
+            }}<span class="num" :class="{ 'is-error': row.error }">{{ row.status }}</span></template
           >
+          <span v-if="row.alert"> · {{ row.alert }}</span>
         </template>
+        <UiButton v-if="row.view" variant="plain" @click="view(row.id)">{{ c.view }}</UiButton>
+        <UiIconButton
+          v-if="row.enabled"
+          icon="refresh"
+          :label="c.refresh + ' ' + row.name"
+          :spinning="row.refreshing"
+          :disabled="row.refreshing"
+          @click="attempt(m.failure.connection, () => refresh(row.id))"
+        />
         <UiSwitch
           :model-value="row.enabled"
           :label="format(m.settings.sources.switchLabel, { name: row.name })"

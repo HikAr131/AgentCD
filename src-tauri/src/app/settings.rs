@@ -1,14 +1,28 @@
 //! `settings.json`: read tolerantly, never overwritten by defaults when it cannot be read.
-use agentcd_core::SourceId;
+use agentcd_core::{
+    alerts::{Pause, Rules},
+    SourceId,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::{
     fs,
+    io::{self, Write},
     path::{Path, PathBuf},
 };
 
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 const FILE: &str = "settings.json";
+const MAX_SETTINGS_BYTES: u64 = 1 << 20;
+const MAX_PAUSE_MS: i64 = 999_999 * 60_000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum OrbMode {
+    #[default]
+    Always,
+    Foreground,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -40,7 +54,7 @@ pub enum ResetStyle {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct SourceToggles {
     pub codex: bool,
     pub claude: bool,
@@ -68,19 +82,23 @@ impl SourceToggles {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct Settings {
     pub schema_version: u32,
     pub appearance: Appearance,
     pub language: Language,
     pub launch_at_login: bool,
     pub orb_visible: bool,
+    pub orb_mode: OrbMode,
+    pub edge_auto_hide: bool,
     /// The readout inside the Windows taskbar.
     pub taskbar_visible: bool,
     pub reset_style: ResetStyle,
     pub sources: SourceToggles,
-    pub notify_reset: bool,
-    pub notify_low: bool,
+    pub history_enabled: bool,
+    pub history_days: u8,
+    pub alerts: Rules,
+    pub pause: Pause,
     pub low_threshold: u8,
     /// The last version the update window opened for by itself. Written only by the updater;
     /// `apply_patch` refuses it.
@@ -92,14 +110,18 @@ impl Default for Settings {
         Self {
             schema_version: SCHEMA_VERSION,
             appearance: Appearance::System,
-            language: Language::System,
+            language: Language::ZhCn,
             launch_at_login: false,
             orb_visible: true,
+            orb_mode: OrbMode::Always,
+            edge_auto_hide: false,
             taskbar_visible: true,
             reset_style: ResetStyle::Weekday,
             sources: SourceToggles::default(),
-            notify_reset: true,
-            notify_low: true,
+            history_enabled: false,
+            history_days: 30,
+            alerts: Rules::default(),
+            pause: Pause::Off,
             low_threshold: 20,
             prompted_version: None,
         }
@@ -112,23 +134,138 @@ pub struct Loaded {
     pub first_run: bool,
 }
 
-fn sanitize(mut settings: Settings) -> Settings {
+fn valid_pause(value: &Value, pause: &Pause, now: i64, patch: bool) -> bool {
+    let Some(object) = value.as_object() else {
+        return false;
+    };
+    match pause {
+        Pause::Until { until_ms } => {
+            object.len() == 2
+                && (1..=253_402_300_799_999).contains(until_ms)
+                && (!patch || (*until_ms > now && *until_ms <= now.saturating_add(MAX_PAUSE_MS)))
+        }
+        _ => object.len() == 1,
+    }
+}
+
+// Struct deserialization also accepts positional arrays. Require named fields and cap
+// collections before allocating the typed copy of a patch.
+fn alert_shape(value: &Value) -> bool {
+    let fields = |v: &Value| {
+        v.is_object()
+            && v.get("low")
+                .is_none_or(|levels| levels.as_array().is_some_and(|a| a.len() <= 99))
+            && v.get("before")
+                .is_none_or(|levels| levels.as_array().is_some_and(|a| a.len() <= 3))
+    };
+    value.get("defaults").is_some_and(fields)
+        && value
+            .get("overrides")
+            .and_then(Value::as_array)
+            .is_some_and(|entries| {
+                entries.len() <= 128
+                    && entries.iter().all(|entry| {
+                        entry.get("scope").is_some_and(|scope| {
+                            scope.is_object()
+                                && scope.get("period").is_none_or(Value::is_object)
+                                && scope
+                                    .get("modelKey")
+                                    .is_none_or(|s| s.as_str().is_some_and(|s| s.len() <= 64))
+                        }) && entry.get("rule").is_some_and(fields)
+                    })
+            })
+}
+
+fn parse(bytes: &[u8]) -> Option<(Settings, bool)> {
+    let text = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+    let mut value: Value = serde_json::from_slice(text).ok()?;
+    let object = value.as_object_mut()?;
+    let version = match object.get("schemaVersion") {
+        None => 1,
+        Some(value) => value.as_u64()?,
+    };
+    let legacy = version == 1;
+    if !legacy && version != u64::from(SCHEMA_VERSION) {
+        return None;
+    }
+    let mut low = true;
+    let mut reset = true;
+    if legacy {
+        if let Some(value) = object.remove("notifyLow") {
+            low = value.as_bool()?;
+        }
+        if let Some(value) = object.remove("notifyReset") {
+            reset = value.as_bool()?;
+        }
+        object
+            .entry("language")
+            .or_insert_with(|| Value::String("system".into()));
+        if [
+            "alerts",
+            "pause",
+            "historyEnabled",
+            "historyDays",
+            "orbMode",
+            "edgeAutoHide",
+        ]
+        .iter()
+        .any(|field| object.contains_key(*field))
+        {
+            return None;
+        }
+    }
+    if object.get("alerts").is_some_and(|a| !alert_shape(a))
+        || object.get("sources").is_some_and(|s| !s.is_object())
+    {
+        return None;
+    }
+    let mut settings = serde_json::from_value::<Settings>(value.clone()).ok()?;
     if ![10, 20, 30].contains(&settings.low_threshold) {
+        if !legacy {
+            return None;
+        }
         settings.low_threshold = 20;
     }
+    if legacy {
+        settings.alerts.defaults.low = if low {
+            vec![settings.low_threshold]
+        } else {
+            vec![]
+        };
+        settings.alerts.defaults.reset = reset;
+    }
+    if !matches!(settings.history_days, 7 | 14 | 30)
+        || !settings.alerts.validate()
+        || value.get("pause").is_some_and(|p| {
+            !valid_pause(
+                p,
+                &settings.pause,
+                chrono::Utc::now().timestamp_millis(),
+                false,
+            )
+        })
+    {
+        return None;
+    }
     settings.schema_version = SCHEMA_VERSION;
-    settings
+    Some((settings, legacy))
+}
+
+fn read(file: &Path) -> io::Result<Vec<u8>> {
+    if fs::metadata(file)?.len() > MAX_SETTINGS_BYTES {
+        return Err(io::Error::from(io::ErrorKind::InvalidData));
+    }
+    fs::read(file)
 }
 
 pub fn path(data: &Path) -> PathBuf {
     data.join(FILE)
 }
 
-/// Reads `settings.json`. A file that cannot be parsed, or that comes from a newer schema, is
-/// renamed to `settings.broken-<time>.json` and defaults are used without writing them back.
+/// Startup, including a possibly aborted updater handoff, never touches the existing file.
 pub fn load(data: &Path) -> Loaded {
     let file = path(data);
-    let bytes = match fs::read(&file) {
+    let bytes = match read(&file) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             return Loaded {
@@ -144,29 +281,13 @@ pub fn load(data: &Path) -> Loaded {
             };
         }
     };
-    // Editors such as Notepad and PowerShell 5 may save it with a UTF-8 BOM.
-    let text = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
-    let parsed = serde_json::from_slice::<Value>(text)
-        .ok()
-        .filter(|value| {
-            value
-                .get("schemaVersion")
-                .and_then(Value::as_u64)
-                .is_none_or(|version| version <= u64::from(SCHEMA_VERSION))
-        })
-        .and_then(|value| serde_json::from_value::<Settings>(value).ok());
-    match parsed {
-        Some(settings) => Loaded {
-            settings: sanitize(settings),
+    match parse(&bytes) {
+        Some((settings, _)) => Loaded {
+            settings,
             first_run: false,
         },
         None => {
-            let backup = data.join(format!(
-                "settings.broken-{}.json",
-                chrono::Local::now().format("%Y%m%d-%H%M%S")
-            ));
-            let moved = fs::rename(&file, &backup).is_ok();
-            crate::log_warn!("settings could not be parsed; backed up: {moved}");
+            crate::log_warn!("settings unreadable or newer, preserving original");
             Loaded {
                 settings: Settings::default(),
                 first_run: false,
@@ -178,11 +299,46 @@ pub fn load(data: &Path) -> Loaded {
 pub fn save(data: &Path, settings: &Settings) -> std::io::Result<()> {
     fs::create_dir_all(data)?;
     let file = path(data);
-    let temp = data.join("settings.json.tmp");
+    let backup = match read(&file) {
+        Ok(bytes) => {
+            let (_, legacy) = parse(&bytes).ok_or(io::ErrorKind::InvalidData)?;
+            legacy.then_some(bytes)
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error),
+    };
     let mut bytes = serde_json::to_vec_pretty(settings).map_err(std::io::Error::other)?;
     bytes.push(b'\n');
-    fs::write(&temp, bytes)?;
-    fs::rename(&temp, &file)
+    if bytes.len() as u64 > MAX_SETTINGS_BYTES
+        || !matches!(parse(&bytes), Some((ref verified, false)) if verified == settings)
+    {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let stamp = chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default();
+    let temp = data.join(format!("settings-{stamp}.tmp"));
+    write_new(&temp, &bytes)?;
+    let result = backup
+        .map_or(Ok(()), |legacy| {
+            write_new(&data.join(format!("settings.v1-{stamp}.json")), &legacy)
+        })
+        .and_then(|_| fs::rename(&temp, &file));
+    if result.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    result
+}
+
+fn write_new(file: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut output = fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(file)?;
+    let result = output.write_all(bytes).and_then(|_| output.sync_all());
+    if result.is_err() {
+        drop(output);
+        let _ = fs::remove_file(file);
+    }
+    result
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -208,13 +364,48 @@ pub fn apply_patch(current: &Settings, patch: &Map<String, Value>) -> Result<Set
             }
             "launchAtLogin" => next.launch_at_login = as_bool(value, "launchAtLogin")?,
             "orbVisible" => next.orb_visible = as_bool(value, "orbVisible")?,
+            "orbMode" => {
+                next.orb_mode =
+                    serde_json::from_value(value.clone()).map_err(|_| PatchError("orbMode"))?
+            }
+            "edgeAutoHide" => next.edge_auto_hide = as_bool(value, "edgeAutoHide")?,
             "taskbarVisible" => next.taskbar_visible = as_bool(value, "taskbarVisible")?,
             "resetStyle" => {
                 next.reset_style =
                     serde_json::from_value(value.clone()).map_err(|_| PatchError("resetStyle"))?
             }
-            "notifyReset" => next.notify_reset = as_bool(value, "notifyReset")?,
-            "notifyLow" => next.notify_low = as_bool(value, "notifyLow")?,
+            "historyEnabled" => next.history_enabled = as_bool(value, "historyEnabled")?,
+            "historyDays" => {
+                let days = value.as_u64().ok_or(PatchError("historyDays"))?;
+                if !matches!(days, 7 | 14 | 30)
+                    || (days < u64::from(current.history_days) && patch.len() != 1)
+                {
+                    return Err(PatchError("historyDays"));
+                }
+                next.history_days = days as u8;
+            }
+            "alerts" => {
+                if !alert_shape(value) {
+                    return Err(PatchError("alerts"));
+                }
+                next.alerts =
+                    serde_json::from_value(value.clone()).map_err(|_| PatchError("alerts"))?;
+                if !next.alerts.validate() {
+                    return Err(PatchError("alerts"));
+                }
+            }
+            "pause" => {
+                next.pause =
+                    serde_json::from_value(value.clone()).map_err(|_| PatchError("pause"))?;
+                if !valid_pause(
+                    value,
+                    &next.pause,
+                    chrono::Utc::now().timestamp_millis(),
+                    true,
+                ) {
+                    return Err(PatchError("pause"));
+                }
+            }
             "lowThreshold" => {
                 let threshold = value.as_u64().ok_or(PatchError("lowThreshold"))?;
                 if ![10, 20, 30].contains(&threshold) {
@@ -288,25 +479,15 @@ mod tests {
     }
 
     #[test]
-    fn broken_or_newer_file_is_backed_up_not_overwritten() {
+    fn broken_or_newer_file_is_never_overwritten_or_moved() {
         for content in [&b"{not json"[..], br#"{"schemaVersion":99}"#] {
             let dir = tempfile::tempdir().unwrap();
             fs::write(path(dir.path()), content).unwrap();
             let loaded = load(dir.path());
             assert_eq!(loaded.settings, Settings::default());
-            assert!(!path(dir.path()).exists());
-            let backups: Vec<_> = fs::read_dir(dir.path())
-                .unwrap()
-                .filter_map(|entry| entry.ok())
-                .filter(|entry| {
-                    entry
-                        .file_name()
-                        .to_string_lossy()
-                        .starts_with("settings.broken-")
-                })
-                .collect();
-            assert_eq!(backups.len(), 1);
-            assert_eq!(fs::read(backups[0].path()).unwrap(), content);
+            assert!(save(dir.path(), &loaded.settings).is_err());
+            assert_eq!(fs::read(path(dir.path())).unwrap(), content);
+            assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
         }
     }
 
@@ -361,7 +542,6 @@ mod tests {
         let loaded = load(dir.path());
         assert!(!loaded.first_run);
         let expected = Settings {
-            schema_version: 1,
             appearance: Appearance::Dark,
             language: Language::En,
             launch_at_login: true,
@@ -373,13 +553,20 @@ mod tests {
                 claude: false,
                 antigravity: true,
             },
-            notify_reset: false,
-            notify_low: true,
+            alerts: Rules {
+                defaults: agentcd_core::alerts::Rule {
+                    low: vec![10],
+                    before: vec![],
+                    reset: false,
+                },
+                ..Default::default()
+            },
             low_threshold: 10,
             prompted_version: None,
+            ..Settings::default()
         };
         assert_eq!(loaded.settings, expected);
-        assert_eq!(SCHEMA_VERSION, 1);
+        assert_eq!(SCHEMA_VERSION, 2);
         assert!(
             path(dir.path()).exists(),
             "an older file is read, not backed up"
@@ -390,7 +577,98 @@ mod tests {
         save(dir.path(), &next).unwrap();
         let written: Value = serde_json::from_slice(&fs::read(path(dir.path())).unwrap()).unwrap();
         assert_eq!(written["promptedVersion"], "0.0.2");
-        assert_eq!(written["schemaVersion"], 1);
+        assert_eq!(written["schemaVersion"], 2);
         assert_eq!(load(dir.path()).settings, next);
+    }
+
+    #[test]
+    fn preserves_v1_until_first_successful_write_and_keeps_original_bytes() {
+        for level in [10, 20, 30] {
+            for enabled in [true, false] {
+                let dir = tempfile::tempdir().unwrap();
+                let legacy = json!({"schemaVersion":1, "language":"system", "notifyLow":enabled,
+                    "lowThreshold":level, "notifyReset":false, "promptedVersion":"0.0.2"});
+                let mut bytes = vec![0xef, 0xbb, 0xbf];
+                bytes.extend(serde_json::to_vec(&legacy).unwrap());
+                fs::write(path(dir.path()), &bytes).unwrap();
+                let loaded = load(dir.path()).settings;
+                assert_eq!(loaded.language, Language::System);
+                assert_eq!(loaded.low_threshold, level);
+                assert_eq!(
+                    loaded.alerts.defaults.low,
+                    if enabled { vec![level] } else { vec![] }
+                );
+                assert_eq!(loaded.prompted_version.as_deref(), Some("0.0.2"));
+                assert!(!loaded.alerts.defaults.reset && loaded.alerts.defaults.before.is_empty());
+                assert!(!loaded.history_enabled && !loaded.edge_auto_hide);
+                assert_eq!(fs::read(path(dir.path())).unwrap(), bytes);
+                assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+                let mut bad = loaded.clone();
+                bad.history_days = 4;
+                assert!(save(dir.path(), &bad).is_err());
+                assert_eq!(fs::read(path(dir.path())).unwrap(), bytes);
+                save(dir.path(), &loaded).unwrap();
+                save(dir.path(), &loaded).unwrap();
+                let backups: Vec<_> = fs::read_dir(dir.path())
+                    .unwrap()
+                    .flatten()
+                    .filter(|e| e.file_name().to_string_lossy().starts_with("settings.v1-"))
+                    .collect();
+                assert_eq!(backups.len(), 1);
+                assert_eq!(fs::read(backups[0].path()).unwrap(), bytes);
+                assert_eq!(load(dir.path()).settings, loaded);
+            }
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_and_mixed_destructive_patches() {
+        let base = Settings::default();
+        for patch in [
+            json!({"historyEnabled":true,"historyDays":7}),
+            json!({"alerts":[[[25],[],true],[]]}),
+            json!({"alerts":{"defaults":[[25],[],false],"overrides":[]}}),
+            json!({"historyDays":0}),
+            json!({"orbMode":"app"}),
+            json!({"notifyLow":true}),
+            json!({"pause":{"mode":"manual","untilMs":0}}),
+            json!({"pause":{"mode":"until","untilMs":1}}),
+            json!({"pause":{"mode":"until","untilMs":i64::MAX}}),
+            json!({"alerts":{"defaults":{"low":[1,100],"before":[],"reset":true},"overrides":[]}}),
+            json!({"alerts":{"defaults":{"low":[10],"before":[20],"reset":true},"overrides":[]}}),
+            json!({"alerts":{"defaults":{"low":vec![1;100],"before":[],"reset":true},"overrides":[]}}),
+        ] {
+            assert!(
+                apply_patch(&base, patch.as_object().unwrap()).is_err(),
+                "{patch}"
+            );
+        }
+        let mut patch = json!({"alerts":base.alerts});
+        for bad in [
+            json!({"scope":{"source":"unknown"},"rule":{"reset":false}}),
+            json!({"scope":{"source":"codex","modelKey":"Gemini"},"rule":{"low":[]}}),
+            json!({"scope":{"source":"claude","modelKey":"unknown"},"rule":{"low":[]}}),
+            json!({"scope":{"source":"claude","period":{"kind":"fiveHour","minutes":300}},"rule":{"low":[]}}),
+            json!({"scope":{"source":"codex","modelKey":null},"rule":{"reset":true}}),
+            json!({"scope":{"source":"codex"},"rule":{"reset":null}}),
+            json!({"scope":{"source":"codex"},"rule":{"other":true}}),
+        ] {
+            patch["alerts"]["overrides"] = json!([bad]);
+            assert!(
+                apply_patch(&base, patch.as_object().unwrap()).is_err(),
+                "{patch}"
+            );
+        }
+        let good = json!({"pause":{"mode":"manual"},"orbMode":"foreground","edgeAutoHide":true,
+            "alerts":{"defaults":{"low":[5,20,5,10],"before":[5,30],"reset":false},"overrides":[]}});
+        let updated = apply_patch(&base, good.as_object().unwrap()).unwrap();
+        assert_eq!(updated.alerts.defaults.low, vec![20, 10, 5]);
+        assert_eq!(updated.alerts.defaults.before, vec![30, 5]);
+        assert_eq!(updated.pause, Pause::Manual);
+        assert_eq!(updated.orb_mode, OrbMode::Foreground);
+        assert!(updated.edge_auto_hide);
+        let dir = tempfile::tempdir().unwrap();
+        save(dir.path(), &updated).unwrap();
+        assert_eq!(load(dir.path()).settings, updated);
     }
 }

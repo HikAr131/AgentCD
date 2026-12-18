@@ -6,7 +6,7 @@ pub struct Rgba(pub u8, pub u8, pub u8, pub u8);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RingSpec {
-    /// Remaining share 0..=1; `None` draws the track only, with a dimmed core.
+    /// Remaining share 0..=1; `None` shows a dash instead of a quota.
     pub fraction: Option<f64>,
     pub arc: Rgba,
     pub track: Rgba,
@@ -79,7 +79,7 @@ pub fn render(size: u32, spec: &RingSpec) -> Vec<u8> {
     let inner = outer - thickness;
     let mid = (outer + inner) / 2.0;
     let core = s * 0.17;
-    let fraction = spec.fraction.map(|f| f.clamp(0.0, 1.0));
+    let fraction = spec.fraction.filter(|f| (0.0..=1.0).contains(f));
     let tau = std::f64::consts::TAU;
     let cap = |angle: f64| (center + mid * angle.sin(), center - mid * angle.cos());
     let caps = fraction
@@ -96,7 +96,12 @@ pub fn render(size: u32, spec: &RingSpec) -> Vec<u8> {
                     let y = f64::from(py) + (f64::from(sy) + 0.5) / f64::from(SAMPLES);
                     let (dx, dy) = (x - center, y - center);
                     let distance = (dx * dx + dy * dy).sqrt();
-                    if (dx.abs() + dy.abs()) <= core * std::f64::consts::SQRT_2 {
+                    let in_core = if fraction.is_none() {
+                        dx.abs() <= s * 0.22 && dy.abs() <= (s * 0.052).max(1.0)
+                    } else {
+                        (dx.abs() + dy.abs()) <= core * std::f64::consts::SQRT_2
+                    };
+                    if in_core {
                         core_hits += 1;
                         continue;
                     }
@@ -234,7 +239,9 @@ mod tests {
         let size = 64;
         let bytes = render(size, &spec(None));
         assert!(pixel(&bytes, size, 32 + 25, 32)[3] < 120);
-        assert!(pixel(&bytes, size, 32, 32)[3] > 0, "core still drawn");
+        assert!(pixel(&bytes, size, 32, 32)[3] > 0);
+        assert_eq!(pixel(&bytes, size, 32, 40)[3], 0, "dash, not a diamond");
+        assert_eq!(bytes, render(size, &spec(Some(f64::NAN))));
     }
 
     #[test]

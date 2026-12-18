@@ -50,15 +50,15 @@ describe("windowLabel", () => {
 });
 
 describe("remainingPercent and displayPercent", () => {
-  it("reports what is left, clamped to 0-100", () => {
+  it("rejects readings outside 0-100", () => {
     expect(remainingPercent(win({ usedPercent: 82.2 }), now)).toBeCloseTo(17.8);
-    expect(remainingPercent(win({ usedPercent: 120 }), now)).toBe(0);
-    expect(remainingPercent(win({ usedPercent: -5 }), now)).toBe(100);
+    expect(remainingPercent(win({ usedPercent: 120 }), now)).toBeNull();
+    expect(remainingPercent(win({ usedPercent: -5 }), now)).toBeNull();
   });
 
-  it("counts a window whose reset has passed as full", () => {
-    expect(remainingPercent(win({ usedPercent: 100, resetsAtMs: now - 1 }), now)).toBe(100);
-    expect(remainingPercent(win({ usedPercent: 100, resetsAtMs: now }), now)).toBe(100);
+  it("waits for another reading after the reset", () => {
+    expect(remainingPercent(win({ usedPercent: 100, resetsAtMs: now - 1 }), now)).toBeNull();
+    expect(remainingPercent(win({ usedPercent: 100, resetsAtMs: now }), now)).toBeNull();
   });
 
   it("keeps a window that has not started at its reported value", () => {

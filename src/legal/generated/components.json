@@ -8,5 +8,5 @@
     {"id":"webview2-bootstrapper","name":"Microsoft Edge WebView2 Evergreen Bootstrapper","version":"1.3.307.15","license":"Microsoft redistributable","copyright":"Copyright (C) Microsoft Corporation","texts":[{"name":"NOTICE","ref":"c845c6c935b5"}]},
     {"id":"webview2-sdk","name":"Microsoft Edge WebView2 SDK (WebView2LoaderStatic.lib)","version":"1.0.3800.47","license":"BSD-3-Clause","copyright":"Copyright (C) Microsoft Corporation","note":"Statically linked into AgentCD.exe (Windows) through webview2-com-sys 0.39.1.","texts":[{"name":"LICENSE.txt","ref":"0af8f1b80751"},{"name":"NOTICE.txt","ref":"ee9973a1c8ac"}]}
   ],
-  "groups": [{"id":"cargo","count":335},{"id":"npm","count":26}]
+  "groups": [{"id":"cargo","count":341},{"id":"npm","count":26}]
 }

@@ -33,6 +33,7 @@ fn outcome(source: SourceId, result: ReadResult<Snapshot>, plan_hint: Option<Str
         Ok(snapshot) => {
             let raw = snapshot.plan.or(plan_hint);
             Outcome::Found {
+                retained_error: None,
                 origin: snapshot.origin,
                 observed_ms: snapshot.observed_ms,
                 plan: raw
@@ -86,7 +87,11 @@ struct Claude {
 
 impl Claude {
     /// The desktop result to use this round: a failure falls back to the last good snapshot.
-    fn desktop_for_round(&mut self, context: PollContext) -> Option<ReadResult<Snapshot>> {
+    fn desktop_for_round(
+        &mut self,
+        context: PollContext,
+        retained_error: &mut Option<ErrorInfo>,
+    ) -> Option<ReadResult<Snapshot>> {
         let result = self
             .read_desktop(context.forced)?
             .and_then(|s| current_claude(s, context.now_ms));
@@ -94,6 +99,11 @@ impl Claude {
             .last_good_desktop
             .take()
             .and_then(|s| current_claude(s, context.now_ms).ok());
+        if let Err(e) = &result {
+            if e.is_failure() && self.last_good_desktop.is_some() {
+                *retained_error = Some(failure(e));
+            }
+        }
         Some(keep_good(result, &mut self.last_good_desktop))
     }
 
@@ -212,14 +222,24 @@ impl SourceReader for Claude {
         CLAUDE_TICK
     }
     fn poll(&mut self, context: PollContext) -> Outcome {
-        let desktop = self.desktop_for_round(context);
+        let mut retained = None;
+        let desktop = self.desktop_for_round(context, &mut retained);
         let code = self.code.as_mut().map(|reader| {
             reader
                 .read(context.forced)
                 .and_then(|s| current_claude(s, context.now_ms))
         });
         let hint = self.plan_hint();
-        outcome(SourceId::Claude, newer(desktop, code), hint)
+        let mut result = outcome(SourceId::Claude, newer(desktop, code), hint);
+        if let Outcome::Found {
+            origin: agentcd_core::Origin::ClaudeDesktopCache,
+            retained_error,
+            ..
+        } = &mut result
+        {
+            *retained_error = retained;
+        }
+        result
     }
 }
 
@@ -411,7 +431,7 @@ mod tests {
         }
         std::fs::write(&history, b"{").unwrap();
         assert!(
-            matches!(reader.poll(context), Outcome::Found { observed_ms, .. } if observed_ms == now_ms-100)
+            matches!(reader.poll(context), Outcome::Found { observed_ms, retained_error:Some(_), .. } if observed_ms == now_ms-100)
         );
         let later = PollContext {
             now_ms: now_ms + 7 * 86_400_000,

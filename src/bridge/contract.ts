@@ -48,22 +48,48 @@ export interface AppState {
 export type Appearance = "system" | "light" | "dark";
 export type LanguagePreference = "system" | "zh-CN" | "en";
 export type LowThreshold = 10 | 20 | 30;
+export type OrbMode = "always" | "foreground";
+export type HistoryDays = import("./analytics").HistoryDays;
+export type AlertPause = { mode: "off" } | { mode: "manual" } | { mode: "until"; untilMs: number };
+export type AlertLead = 30 | 15 | 5;
+
+export interface AlertRule {
+  low: number[];
+  before: AlertLead[];
+  reset: boolean;
+}
+
+export interface AlertScope {
+  source: SourceId;
+  /** Omitted for a whole source. Empty string for an unnamed total. */
+  modelKey?: string;
+  period?: { kind: WindowKind; minutes: number };
+}
+
+export interface AlertSettings {
+  defaults: AlertRule;
+  overrides: { scope: AlertScope; rule: Partial<AlertRule> }[];
+}
 /** How a reset more than a day away is written: weekday (周五) or date (1月10日). */
 export type ResetStyle = "weekday" | "date";
 export const LOW_THRESHOLDS: readonly LowThreshold[] = [10, 20, 30];
 
 export interface Settings {
-  schemaVersion: 1;
+  schemaVersion: 2;
   appearance: Appearance;
   language: LanguagePreference;
   launchAtLogin: boolean;
   orbVisible: boolean;
+  orbMode: OrbMode;
+  edgeAutoHide: boolean;
   /** The readout inside the Windows taskbar. */
   taskbarVisible: boolean;
   resetStyle: ResetStyle;
   sources: Record<SourceId, boolean>;
-  notifyReset: boolean;
-  notifyLow: boolean;
+  historyEnabled: boolean;
+  historyDays: HistoryDays;
+  alerts: AlertSettings;
+  pause: AlertPause;
   lowThreshold: LowThreshold;
   /** The last version the update window opened for on its own (PLAN 4.4). Read-only. */
   promptedVersion: string | null;
@@ -73,8 +99,10 @@ export type SettingsPatch = Partial<Omit<Settings, "schemaVersion" | "sources" |
   sources?: Partial<Record<SourceId, boolean>>;
 };
 
-export type SettingsPage = "general" | "sources" | "about";
-export const SETTINGS_PAGES: readonly SettingsPage[] = ["general", "sources", "about"];
+export const SETTINGS_PAGES = [
+  "overview", "history", "habits", "notifications", "sources", "general", "about",
+] as const;
+export type SettingsPage = (typeof SETTINGS_PAGES)[number];
 
 export type ExternalLinkId =
   | "douyin"

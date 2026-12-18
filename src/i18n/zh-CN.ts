@@ -99,6 +99,8 @@ export const zhCN = {
     connection: "暂时读不到额度。",
   },
   panel: {
+    waiting: "等待更新",
+    noReset: "未提供重置时间",
     refresh: "刷新",
     refreshing: "正在刷新",
     orb: "悬浮窗",
@@ -117,13 +119,17 @@ export const zhCN = {
   },
   settings: {
     nav: {
+      overview: "额度总览",
+      history: "历史趋势",
+      habits: "使用习惯",
+      notifications: "通知",
       general: "通用",
       sources: "额度来源",
       about: "关于",
       feedback: "反馈问题",
       label: "设置",
     },
-    windowControls: { minimize: "最小化", close: "关闭" },
+    windowControls: { maximize: "最大化或还原", minimize: "最小化", close: "关闭" },
     general: {
       appearance: "外观",
       appearanceOptions: { system: "跟随系统", light: "浅色", dark: "深色" },
@@ -181,7 +187,7 @@ export const zhCN = {
       resetData: "清除本机数据并退出",
       resetTitle: "清除本机数据并退出？",
       resetMessage:
-        "将删除 {path} 的全部内容，包括设置与日志。完成后 AgentCD 会退出，删除的内容无法找回。",
+        "AgentCD 将退出并删除 {path} 的全部内容，包括设置、额度历史和日志。删除后无法恢复。",
       resetConfirm: "清除并退出",
       resetting: "正在清除…",
       previewNoop: "示例中不会执行这个操作。",

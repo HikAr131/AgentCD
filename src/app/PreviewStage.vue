@@ -53,8 +53,8 @@ onBeforeUnmount(() => stop?.());
   width: var(--panel-width);
 }
 .window--settings {
-  width: 720px;
-  height: 480px;
+  width: clamp(960px, calc(100vw - 64px), 1200px);
+  height: clamp(600px, calc(100vh - 64px), 800px);
 }
 .wallpapers {
   display: flex;

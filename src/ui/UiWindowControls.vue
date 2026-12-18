@@ -3,14 +3,17 @@ import UiIcon from "./UiIcon.vue";
 
 // Minimize and close for a frameless window, thin 16 px shared icons. Close is the only control
 // in the app that turns red on hover.
-defineProps<{ minimizeLabel: string; closeLabel: string }>();
-defineEmits<{ minimize: []; close: [] }>();
+defineProps<{ minimizeLabel: string; maximizeLabel?: string; closeLabel: string }>();
+defineEmits<{ minimize: []; maximize: []; close: [] }>();
 </script>
 
 <template>
   <div class="window-controls">
     <button type="button" class="window-controls__button" :aria-label="minimizeLabel" :title="minimizeLabel" @click="$emit('minimize')">
       <UiIcon name="window-minimize" :size="16" />
+    </button>
+    <button v-if="maximizeLabel" type="button" class="window-controls__button" :aria-label="maximizeLabel" :title="maximizeLabel" @click="$emit('maximize')">
+      <UiIcon name="window-maximize" :size="16" />
     </button>
     <button
       type="button"

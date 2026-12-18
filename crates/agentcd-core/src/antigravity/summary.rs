@@ -18,30 +18,27 @@ pub fn group_name(display: &str) -> Option<String> {
     if display.is_empty() {
         return None;
     }
-    let lower = display.to_lowercase();
-    let name = if lower.contains("gemini") && lower.contains("argon") {
-        "Gemini Argon"
-    } else if lower.contains("gemini") {
-        "Gemini"
-    } else if lower.contains("claude") || lower.contains("gpt") || lower.contains("third") {
-        "Claude/GPT"
-    } else {
-        return Some(display.chars().take(48).collect());
+    let name = match display.to_ascii_lowercase().as_str() {
+        "gemini" | "gemini models" => "Gemini",
+        "gemini argon" | "gemini 4 argon" | "gemini argon models" | "gemini 4 argon models" => {
+            "Gemini Argon"
+        }
+        "claude/gpt" | "claude and gpt models" | "third-party models" => "Claude/GPT",
+        _ => return Some(display.chars().take(48).collect()),
     };
     Some(name.to_owned())
 }
 
 fn kind_of(text: &str) -> Option<WindowKind> {
-    let t = text.to_lowercase().replace('_', "-");
-    if t.contains("week") || t.contains("7d") {
-        Some(WindowKind::SevenDay)
-    } else if ["5h", "5-hour", "five-hour", "five hour", "session"]
-        .iter()
-        .any(|k| t.contains(k))
-    {
-        Some(WindowKind::FiveHour)
-    } else {
-        None
+    let normalized = text.trim().to_ascii_lowercase().replace(['_', ' '], "-");
+    let short = normalized
+        .strip_suffix("-limit-remaining")
+        .or_else(|| normalized.strip_suffix("-limit"))
+        .unwrap_or(&normalized);
+    match short {
+        "weekly" | "week" | "7d" | "7-day" | "seven-day" => Some(WindowKind::SevenDay),
+        "5h" | "5-hour" | "five-hour" | "session" => Some(WindowKind::FiveHour),
+        _ => None,
     }
 }
 
@@ -51,14 +48,16 @@ pub fn bucket_kind(
     id: Option<&str>,
     name: Option<&str>,
 ) -> Option<WindowKind> {
-    [window, id, name].into_iter().flatten().find_map(kind_of)
+    if let Some(window) = window {
+        return kind_of(window);
+    }
+    id.and_then(|id| kind_of(id).or_else(|| kind_of(id.rsplit(['_', '-']).next()?)))
+        .or_else(|| name.and_then(kind_of))
 }
 
 fn remaining_fraction(bucket: &Map<String, Value>) -> Option<f64> {
-    if let Some(x) =
-        field(bucket, "remainingFraction", "remaining_fraction").and_then(Value::as_f64)
-    {
-        return Some(x);
+    if let Some(value) = field(bucket, "remainingFraction", "remaining_fraction") {
+        return value.as_f64();
     }
     for value in bucket.values() {
         if let Some(obj) = value.as_object() {
@@ -114,21 +113,46 @@ fn window(
     remaining: f64,
     resets_at_ms: Option<i64>,
 ) -> Option<QuotaWindow> {
-    if !remaining.is_finite() {
+    if !(0.0..=1.0).contains(&remaining) {
         return None;
     }
-    let used = clamp_percent((1.0 - remaining.clamp(0.0, 1.0)) * 100.0)?;
+    let used = clamp_percent((1.0 - remaining) * 100.0)?;
     Some(QuotaWindow {
         kind,
         name: Some(name.to_owned()),
-        minutes: Some(kind.canonical_minutes(0)),
+        minutes: (kind != WindowKind::Other).then_some(kind.canonical_minutes(0)),
         used_percent: used,
         resets_at_ms,
     })
 }
 
-/// Every enabled bucket of every named group; a bucket without a kind or a remaining fraction is
-/// skipped, as is a second bucket of the same group and kind.
+// Only take an unambiguous reading. A detailed bucket outranks a partial one.
+fn distinct(rows: Vec<QuotaWindow>) -> Vec<QuotaWindow> {
+    let mut result: Vec<(QuotaWindow, bool)> = Vec::new();
+    for row in rows {
+        if let Some((prior, conflict)) = result
+            .iter_mut()
+            .find(|(w, _)| w.name == row.name && w.kind == row.kind)
+        {
+            match (prior.resets_at_ms, row.resets_at_ms) {
+                (None, Some(_)) => {
+                    *prior = row;
+                    *conflict = false;
+                }
+                (Some(_), None) => {}
+                _ if prior != &row => *conflict = true,
+                _ => {}
+            }
+        } else {
+            result.push((row, false));
+        }
+    }
+    result
+        .into_iter()
+        .filter_map(|(row, conflict)| (!conflict).then_some(row))
+        .collect()
+}
+
 pub fn summary_windows(summary: &Value) -> Vec<QuotaWindow> {
     let mut out: Vec<QuotaWindow> = Vec::new();
     let Some(groups) = summary.get("groups").and_then(Value::as_array) else {
@@ -151,7 +175,13 @@ pub fn summary_windows(summary: &Value) -> Vec<QuotaWindow> {
             let Some(bucket) = bucket.as_object() else {
                 continue;
             };
-            if bucket.get("disabled").and_then(Value::as_bool) == Some(true) {
+            if bucket
+                .get("disabled")
+                .is_some_and(|v| !v.is_null() && v.as_bool() != Some(false))
+                || bucket
+                    .get("window")
+                    .is_some_and(|v| !v.is_null() && !v.is_string())
+            {
                 continue;
             }
             let text =
@@ -166,21 +196,15 @@ pub fn summary_windows(summary: &Value) -> Vec<QuotaWindow> {
             let Some(remaining) = remaining_fraction(bucket) else {
                 continue;
             };
-            if out
-                .iter()
-                .any(|w| w.kind == kind && w.name.as_deref() == Some(name.as_str()))
-            {
-                continue;
-            }
             let reset = parse_reset(field(bucket, "resetTime", "reset_time"));
             out.extend(window(&name, kind, remaining, reset));
         }
     }
-    out
+    distinct(out)
 }
 
 /// `GetUserStatus` (the IDE's server): `userStatus.cascadeModelConfigData.clientModelConfigs[]`
-/// with `label` and `quotaInfo {remainingFraction, resetTime}` → 5-hour windows named by label.
+/// provides a label and remaining quota but does not specify a period length.
 pub fn user_status_windows(root: &Value) -> Vec<QuotaWindow> {
     let mut out: Vec<QuotaWindow> = Vec::new();
     let Some(configs) = root
@@ -207,16 +231,10 @@ pub fn user_status_windows(root: &Value) -> Vec<QuotaWindow> {
         else {
             continue;
         };
-        if out
-            .iter()
-            .any(|w| w.name.as_deref() == Some(label.as_str()))
-        {
-            continue;
-        }
         let reset = parse_reset(field(quota, "resetTime", "reset_time"));
-        out.extend(window(&label, WindowKind::FiveHour, remaining, reset));
+        out.extend(window(&label, WindowKind::Other, remaining, reset));
     }
-    out
+    distinct(out)
 }
 
 #[cfg(test)]
@@ -266,6 +284,64 @@ mod tests {
             bucket_kind(Some("7d"), None, None),
             Some(WindowKind::SevenDay)
         );
+        for unknown in [
+            "15h",
+            "25h",
+            "15-hour",
+            "17d",
+            "biweekly",
+            "7daysPlus",
+            "5h-extra",
+            "sessionId",
+        ] {
+            assert_eq!(
+                bucket_kind(Some(unknown), Some("gemini-5h"), Some("Weekly")),
+                None
+            );
+            assert_eq!(
+                bucket_kind(None, Some(&format!("prefix-{unknown}")), None),
+                None
+            );
+        }
+        assert_eq!(
+            bucket_kind(None, None, Some("Weekly Limit Remaining")),
+            Some(WindowKind::SevenDay)
+        );
+        assert_eq!(
+            bucket_kind(None, None, Some("Five Hour Limit Remaining")),
+            Some(WindowKind::FiveHour)
+        );
+    }
+
+    #[test]
+    fn unknown_group_does_not_mask_a_known_group_or_gain_its_history() {
+        let summary = json!({"groups":[
+            {"name":"Gemini private","buckets":[{"window":"weekly","remaining_fraction":0.75}]},
+            {"name":"Gemini Models","buckets":[{"window":"weekly","remaining_fraction":0.2}]},
+            {"name":"Third group","buckets":[{"window":"weekly","remaining_fraction":0.3}]}
+        ]});
+        let windows = summary_windows(&summary);
+        assert_eq!(windows.len(), 3);
+        let key = |w| crate::analytics::SeriesKey::for_window(crate::SourceId::Antigravity, w);
+        assert!(key(&windows[0]).is_none());
+        assert_eq!(key(&windows[1]).unwrap().model_key, "Gemini");
+        assert!(key(&windows[2]).is_none());
+    }
+
+    #[test]
+    fn invalid_fraction_or_window_does_not_fall_back_or_get_clamped() {
+        for invalid in [
+            json!({"window":15, "id":"gemini-5h","remainingFraction":0.25}),
+            json!({"window":"5h","remainingFraction":"0.3","remaining":{"remainingFraction":0.4}}),
+            json!({"window":"5h","remainingFraction":-0.1}),
+            json!({"window":"5h","remaining_fraction":1.01}),
+            json!({"window":"5h","remainingFraction":0.4,"disabled":"false"}),
+        ] {
+            assert!(summary_windows(
+                &json!({"groups":[{"name":"Gemini Models","buckets":[invalid]}]})
+            )
+            .is_empty());
+        }
     }
 
     #[test]
@@ -294,13 +370,28 @@ mod tests {
     }
 
     #[test]
+    fn conflicting_buckets_do_not_depend_on_response_order() {
+        for (a, b) in [(0.35, 0.08), (0.08, 0.35)] {
+            let summary = json!({"groups":[{"name":"Gemini","buckets":[
+                {"window":"5h","remainingFraction":a,"resetTime":1800000000},
+                {"window":"5h","remainingFraction":b,"resetTime":1800000000},
+                {"window":"weekly","remainingFraction":0.8},
+                {"window":"weekly","remainingFraction":0.8}
+            ]}]});
+            let values = summary_windows(&summary);
+            assert_eq!(values.len(), 1);
+            assert_eq!(values[0].kind, WindowKind::SevenDay);
+        }
+    }
+
+    #[test]
     fn camel_case_wins_and_variants() {
         let summary = json!({"groups": [{"displayName": "Gemini", "name": "Claude", "buckets": [
             {"bucketId": "g-week", "id": "g-5h", "remainingFraction": 0.25, "remaining_fraction": 0.9,
              "resetTime": "2026-12-03T07:04:45Z"},
             {"bucketId": "g-5h", "quota": {"case": "remainingFraction", "value": 0.5}},
-            {"bucketId": "g-session", "remaining": {"remainingFraction": 0.75}},
-            {"bucketId": "g-5h-again", "remainingFraction": 0.1, "disabled": false}
+            {"bucketId": "g-session", "remaining": {"remainingFraction": 0.5}},
+            {"bucketId": "g-5h-again", "remainingFraction": 0.5, "disabled": false}
         ]}]});
         let w = summary_windows(&summary);
         assert_eq!(w.len(), 2);
@@ -325,6 +416,9 @@ mod tests {
         let w = user_status_windows(&root);
         assert_eq!(w.len(), 2);
         assert_eq!(w[0].name.as_deref(), Some("Gemini 4 Neon"));
+        assert!(w
+            .iter()
+            .all(|w| w.kind == WindowKind::Other && w.minutes.is_none()));
         assert!((w[0].used_percent - 60.0).abs() < 1e-9);
         assert_eq!(w[1].used_percent, 0.0);
         assert_eq!(w[1].resets_at_ms, None);

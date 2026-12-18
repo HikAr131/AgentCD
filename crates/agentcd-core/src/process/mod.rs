@@ -122,6 +122,18 @@ fn with_descendants(processes: &[ProcessInfo], exclude: &HashSet<u32>) -> HashSe
     out
 }
 
+/// A foreground candidate must not be one of our own usage commands or their children.
+pub fn independent_of(pid: u32, exclude: &HashSet<u32>) -> bool {
+    if pid == 0 || exclude.contains(&pid) {
+        return false;
+    }
+    if exclude.is_empty() {
+        return true;
+    }
+    let processes = sys::list();
+    processes.iter().any(|p| p.pid == pid) && !with_descendants(&processes, exclude).contains(&pid)
+}
+
 /// Which agents run now, ignoring `exclude` (AgentCD's own agy children) and their descendants.
 pub fn running_agents(exclude: &HashSet<u32>) -> Running {
     let processes = sys::list();

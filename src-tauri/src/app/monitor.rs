@@ -54,6 +54,16 @@ pub struct SourceState {
 }
 
 impl SourceState {
+    pub fn is_fresh(&self, now_ms: i64) -> bool {
+        self.enabled
+            && self.status == Status::Ok
+            && self.error.is_none()
+            && self.observed_ms.is_some_and(|at| {
+                at > 0
+                    && (0..=agentcd_core::analytics::STALE_MS).contains(&now_ms.saturating_sub(at))
+            })
+    }
+
     fn new(id: SourceId, enabled: bool) -> Self {
         Self {
             id,
@@ -86,6 +96,7 @@ pub enum Outcome {
         observed_ms: i64,
         plan: Option<String>,
         windows: Vec<QuotaWindow>,
+        retained_error: Option<ErrorInfo>,
     },
     NoData,
     NotInstalled,
@@ -129,7 +140,12 @@ enum Command {
 
 type Listener = Arc<dyn Fn(&AppState) + Send + Sync>;
 
+type Observation = Arc<dyn Fn(&SourceState, i64) + Send + Sync>;
+
 struct Inner {
+    observation: Mutex<Option<Observation>>,
+    epochs: Mutex<[u64; 3]>,
+    published: Mutex<i64>,
     states: Mutex<Vec<SourceState>>,
     listener: Mutex<Option<Listener>>,
 }
@@ -163,6 +179,9 @@ impl Monitor {
             inner: Arc::new(Inner {
                 states: Mutex::new(states),
                 listener: Mutex::new(None),
+                observation: Mutex::new(None),
+                epochs: Mutex::new([0; 3]),
+                published: Mutex::new(0),
             }),
             workers: Arc::new(Mutex::new(Vec::new())),
             own_pids: OwnPids::new(),
@@ -177,18 +196,26 @@ impl Monitor {
         *lock(&self.inner.listener) = Some(Arc::new(listener));
     }
 
+    pub fn on_read(&self, callback: impl Fn(&SourceState, i64) + Send + Sync + 'static) {
+        *lock(&self.inner.observation) = Some(Arc::new(callback));
+    }
+
     pub fn snapshot(&self) -> AppState {
+        Self::state_at(&self.inner, now_ms())
+    }
+
+    // Keep the publication order separate from observed_ms, including during a clock rollback.
+    fn state_at(inner: &Inner, now: i64) -> AppState {
+        let mut published = lock(&inner.published);
+        *published = now.max(published.saturating_add(1));
         AppState {
-            sources: lock(&self.inner.states).clone(),
-            updated_ms: now_ms(),
+            sources: lock(&inner.states).clone(),
+            updated_ms: *published,
         }
     }
 
     fn publish(inner: &Inner) {
-        let state = AppState {
-            sources: lock(&inner.states).clone(),
-            updated_ms: now_ms(),
-        };
+        let state = Self::state_at(inner, now_ms());
         let listener = lock(&inner.listener).clone();
         if let Some(listener) = listener {
             listener(&state);
@@ -241,10 +268,15 @@ impl Monitor {
     }
 
     pub fn set_enabled(&self, source: SourceId, enabled: bool) {
+        lock(&self.inner.epochs)[source as usize] += 1;
         Self::update(&self.inner, source, |state| {
             state.enabled = enabled;
-            if !enabled {
-                state.refreshing = false;
+            state.refreshing = false;
+            if enabled {
+                state.status = Status::Loading;
+                state.error = None;
+                state.windows.clear();
+                state.observed_ms = None;
             }
         });
         self.send(Some(source), || Command::Enabled(enabled));
@@ -273,13 +305,14 @@ fn apply(state: &mut SourceState, outcome: Outcome) {
             observed_ms,
             plan,
             windows,
+            retained_error,
         } => {
             state.status = Status::Ok;
             state.origin = Some(origin);
             state.observed_ms = Some(observed_ms);
             state.plan = plan;
             state.windows = windows;
-            state.error = None;
+            state.error = retained_error;
         }
         Outcome::NoData | Outcome::NotInstalled if state.status == Status::Ok => {
             // The source stopped offering values (cache cleared, app uninstalled): say so.
@@ -317,6 +350,33 @@ fn apply(state: &mut SourceState, outcome: Outcome) {
     }
 }
 
+fn finish_read(inner: &Inner, source: SourceId, epoch: u64, started_ms: i64, outcome: Outcome) {
+    let sampled = outcome != Outcome::Unchanged;
+    let (current, changed) = {
+        let epochs = lock(&inner.epochs);
+        if epochs[source as usize] != epoch {
+            return;
+        }
+        let mut states = lock(&inner.states);
+        let Some(state) = states.iter_mut().find(|s| s.id == source && s.enabled) else {
+            return;
+        };
+        let before = state.clone();
+        state.refreshing = false;
+        apply(state, outcome);
+        (state.clone(), before != *state)
+    };
+    if sampled {
+        let callback = lock(&inner.observation).clone();
+        if let Some(callback) = callback {
+            callback(&current, started_ms);
+        }
+    }
+    if changed {
+        Monitor::publish(inner);
+    }
+}
+
 fn worker(
     inner: &Inner,
     reader: &mut dyn SourceReader,
@@ -330,6 +390,7 @@ fn worker(
     let mut next_poll = Instant::now();
     loop {
         if enabled && Instant::now() >= next_poll {
+            let epoch = lock(&inner.epochs)[source as usize];
             let context = PollContext {
                 forced,
                 panel_opened,
@@ -343,10 +404,7 @@ fn worker(
             if let Outcome::Failed(error) = &outcome {
                 crate::log_warn!("{} read failed: {}", source.key(), error.code);
             }
-            Monitor::update(inner, source, |state| {
-                state.refreshing = false;
-                apply(state, outcome);
-            });
+            finish_read(inner, source, epoch, context.now_ms, outcome);
             forced = false;
             panel_opened = false;
             next_poll = Instant::now() + reader.tick();
@@ -396,6 +454,7 @@ mod tests {
             origin: Origin::CodexRollout,
             observed_ms: 1,
             plan: Some("Pro".into()),
+            retained_error: None,
             windows: vec![QuotaWindow {
                 kind: WindowKind::SevenDay,
                 name: None,
@@ -404,6 +463,14 @@ mod tests {
                 resets_at_ms: Some(2),
             }],
         }
+    }
+
+    #[test]
+    fn state_order_survives_a_clock_rollback() {
+        let monitor = Monitor::new(|_| true);
+        let prior = Monitor::state_at(&monitor.inner, now_ms() + 3_600_000).updated_ms;
+        monitor.set_enabled(SourceId::Codex, false);
+        assert!(monitor.snapshot().updated_ms > prior);
     }
 
     #[test]
@@ -469,6 +536,24 @@ mod tests {
         apply(&mut state, Outcome::NoData);
         assert_eq!(state.status, Status::NoData);
         assert!(state.windows.is_empty());
+    }
+
+    #[test]
+    fn only_fresh_read_attempts_for_the_enabled_epoch_reach_observers() {
+        let monitor = Monitor::new(|_| true);
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let captured = seen.clone();
+        monitor.on_read(move |state, started| lock(&captured).push((state.id, started)));
+        let id = SourceId::Codex;
+        finish_read(&monitor.inner, id, 0, 10, found(10.0));
+        monitor.set_running(SourceId::Claude, true);
+        finish_read(&monitor.inner, id, 0, 11, Outcome::Unchanged);
+        monitor.set_enabled(id, false);
+        monitor.set_enabled(id, true);
+        finish_read(&monitor.inner, id, 0, 12, found(79.0));
+        finish_read(&monitor.inner, id, 2, 13, found(11.0));
+        assert_eq!(*lock(&seen), vec![(id, 10), (id, 13)]);
+        assert_eq!(monitor.snapshot().sources[0].windows[0].used_percent, 11.0);
     }
 
     struct Counting(Arc<Mutex<u32>>);

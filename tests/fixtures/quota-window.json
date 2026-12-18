@@ -1,0 +1,19 @@
+{
+  "used": [40, 50, 60],
+  "intervalMs": 900000,
+  "window": { "kind": "fiveHour", "name": null, "minutes": 300, "usedPercent": 60.0, "resetsAtMs": 1767272400000 },
+  "insight": {
+    "index": 0, "key": {"source": "codex", "modelKey": "", "kind": "fiveHour", "minutes": 300},
+    "observedMs": 1767261600000, "resetsAtMs": 1767272400000, "usedPercent": 60.0,
+    "evenPercent": 40.0, "ratio": 1.5, "allowance": 40.0, "perDay": false, "reason": null,
+    "forecast": {
+      "status": "beforeReset", "reason": null, "samples": 3, "spanMs": 1800000,
+      "ratePerHour": 40.0, "exhaustedMs": 1767265200000, "adjusted": false
+    }
+  },
+  "day": {
+    "date": "2026-01-01", "samples": 3, "delta": 20.0, "reason": null,
+    "coveredMs": 1800000, "durationMs": 86400000, "gaps": 0, "newPeriods": 0,
+    "corrections": 0, "firstMs": 1767259800000, "lastMs": 1767261600000
+  }
+}

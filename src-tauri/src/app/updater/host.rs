@@ -222,7 +222,7 @@ pub fn install(app: &AppHandle) -> Result<UpdateStatus, UpdateError> {
 /// End of setup: answers the old version's handoff (or tidies leftovers) and tells the user how
 /// the last update went.
 #[cfg(windows)]
-pub fn finish_startup(app: &AppHandle, startup: &super::StartupUpdate) {
+pub fn finish_startup(app: &AppHandle, startup: &super::StartupUpdate) -> bool {
     use crate::app::{i18n, toast};
     let lang = i18n::resolve(app.state::<Shared>().settings().language);
     let after_update = startup.is_after_update();
@@ -236,12 +236,16 @@ pub fn finish_startup(app: &AppHandle, startup: &super::StartupUpdate) {
             );
         }
         Ok(()) => {}
-        Err(error) => crate::log_warn!("update: ready signal failed ({})", error.code()),
+        Err(error) => {
+            crate::log_warn!("update: ready signal failed ({})", error.code());
+            return !after_update;
+        }
     }
     if startup.rolled_back {
         crate::log_warn!("update: running the previous version after a failed update");
         toast::show(app, "AgentCD", i18n::update_failed(lang));
     }
+    true
 }
 
 #[cfg(test)]

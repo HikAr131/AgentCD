@@ -2,7 +2,7 @@
 
 > 建議執行者 / 檔位為 Codex xhigh。工作跨 Rust、Tauri、Vue 與兩個桌面平台，期間判斷、通知與資料清除須共用同一套邊界。只有第二階段的獨立 B 稿可交 agy（Gemini Neon xhigh），其餘不交 agy。
 >
-> 第一階段規格，基準為本機 0.0.2 加上 `b2b7c0f`。目標版本暫定 0.0.3。本文記載待實作行為，不表示已升版或已驗收。現況見 [PLAN](../PLAN.md)，研究見 [七份原始碼與授權](upgrade-references.md)，交付條件見 [驗證清單](upgrade-acceptance.md)。
+> 使用者已選定 A 版。升級基準為本機 0.0.2 加上 `b2b7c0f`。目標版本暫定 0.0.3。實作與驗收結果分列，不表示已升版。現況見 [PLAN](../PLAN.md)，研究見 [七份原始碼與授權](upgrade-references.md)，交付條件見 [驗證清單](upgrade-acceptance.md)。
 
 ## 1. 交付順序
 
@@ -59,7 +59,7 @@
 
 - 由外殼使用 [rusqlite bundled](https://github.com/rusqlite/rusqlite#notes-on-building-rusqlite-and-libsqlite3-sys) 與固定版本鎖檔，在現有 AgentCD 資料目錄放 `history.sqlite3`。不使用共用暫存目錄作後備，不將 SQLite 放入 WebView、安裝目錄或任何 AI 軟體目錄。無有效使用者資料目錄或遇到連結、編號不符的資料庫時停止寫入。
 - 單一程序內的資料庫工作佇列持有連線，讀取器與 UI 不持鎖等磁碟。按觀測順序寫入，清除、停用、保留期限及讀取查詢串列化。佇列有界，超載時標記缺口，不能丟資料後當作連續。使用參數化 SQL，停用載入擴充，開啟 `secure_delete`、採用回滾日誌模式 DELETE，避免長期留存 WAL。資料僅依賴作業系統的使用者權限，沒有另設密碼或加密。
-- 下列為歷史庫 v1 的候選結構。應用程式另核對模型對照表、來源、週期組合、合理時間與原值。無重設時間可保留真實觀測點，不能計算增量。有週期名稱但缺可信長度時 minutes 為 0，視為不明，不進計算。非空主鍵防止未具名項目繞過去重，見 [SQLite 主鍵規則](https://sqlite.org/lang_createtable.html#the_primary_key)。
+- 下列為歷史庫 v1 的結構。應用程式另核對模型對照表、來源、週期組合、合理時間與原值。無重設時間可保留真實觀測點，不能計算增量。有週期名稱但缺可信長度時 minutes 為 0，視為不明，不進計算。非空主鍵防止未具名項目繞過去重，見 [SQLite 主鍵規則](https://sqlite.org/lang_createtable.html#the_primary_key)。
 
 ```sql
 CREATE TABLE sample (
@@ -70,7 +70,7 @@ CREATE TABLE sample (
   observed_ms INTEGER NOT NULL CHECK (observed_ms > 0),
   used_percent REAL NOT NULL CHECK (used_percent BETWEEN 0 AND 100),
   resets_at_ms INTEGER CHECK (resets_at_ms > observed_ms),
-  break_before INTEGER NOT NULL CHECK (break_before IN (0,1)),
+  break_before INTEGER NOT NULL CHECK (break_before IN (0,1,2)),
   PRIMARY KEY (source, model_key, kind, minutes, observed_ms)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX sample_age ON sample(observed_ms);
@@ -81,6 +81,7 @@ CREATE TABLE recording_boundary (
 PRAGMA user_version = 1;
 ```
 
+- `break_before` 為 0 表示可連續檢查，1 表示有中斷但仍可沿用已確認同一期的最高值，2 表示辨識到來源或方案切換，重新建立基準。資料庫不保留方案名稱。系統時鐘倒退會中斷連續性。每次啟動、重新啟用及清除後，僅接收界線以後的新觀測，避免把停記期間留下的快取當作樣本。
 - 在交易內建表與遷移，未知較新版本只報不相容，不降版、不覆寫。啟動、跨日、縮短期限及讀取前依保留範圍裁切。選項 7／14／30 天，以當地今天加前 N−1 個日曆日為準。縮短會刪除區間外資料，先說明範圍並確認。停記仍執行保留期限及清除，舊紀錄可查看，預測不再延用。程式未啟動期間到期的資料在下次啟動時先清理。
 - 「清除歷史」可選一家或全部，確認後同步清除樣本、相應統計快取與習慣，不動設定、其他來源或外部檔案，不退出。啟用、重新啟用及清除時更新該來源的 `since_ms`，只接收其後的新觀測。刪除與更新界線須在同一筆交易完成。另在記憶體遞增資料版本，舊佇列、進行中讀取、重啟後的舊快取和遲到的前端查詢皆不可寫回或重新顯示。控制表不存最後用量。清除後第一筆新值是基準。全程不得將先前的累積用量當成新消耗。
 - 使用者要求的完整清除仍走 `data_reset`，先停收樣本並關閉連線，再交原清理流程。報告清除完成須查詢重開後的結果。依 [SQLite secure_delete](https://sqlite.org/pragma.html#pragma_secure_delete) 處理一般資料表，不承諾清除系統備份或儲存裝置殘留。
@@ -150,12 +151,12 @@ PRAGMA user_version = 1;
 - 保留啟動、外觀、語言、來源、工作列、懸浮總開關、重設寫法及唯讀 `promptedVersion`。新裝與原型預設簡體中文，保留英文與跟隨系統。v1 明確儲存的 `system` 也保留。外觀預設跟隨系統，只在通用設定變更。
 - 新設定包括歷史啟用及期限、懸浮模式及邊緣開關、預設通知規則與逐項覆寫、暫停方式及截止時刻。提醒覆寫採結構化欄位，不用翻譯後的顯示名串接主鍵。限制規則數量及陣列長度，拒絕未知鍵、越界數值、不合型別和未授權的唯讀欄位。沿用 `settings_patch` 的互斥寫入與失敗還原。縮短期限及清除須獨立確認，不與其他設定混在同一筆修改。
 - 保留 `state_get`、`refresh`、`settings_get`、既有事件及四個視窗標籤 `panel / orb / settings / update`。導覽增加總覽、歷史與通知等目標，熱力圖及預測可由選定原型決定呈現層級。同步更新 Rust 命令白名單、`src/bridge` 的型別、命令、測試替身、兩套語系、原生選單和導覽。
-- 建議新增以下窄介面。所有傳輸皆 camelCase，僅傳讀取畫面需要的欄位。歷史命令只給主視窗，托盤、懸浮與更新視窗不接收歷史陣列。模型與週期須從後端可選清單取得，禁止任意路徑、SQL、URL 或無上限查詢。
+- 主視窗使用以下介面。所有傳輸皆 camelCase，僅傳讀取畫面需要的欄位。歷史命令只給主視窗，托盤、懸浮與更新視窗不接收歷史陣列。模型與週期須從後端可選清單取得，禁止任意路徑、SQL、URL 或無上限查詢。
 
 | 介面 | 輸入與結果 |
 |---|---|
-| `insights_get` | 指定來源，傳回各序列觀測時刻、目前可用指標與每項無法計算的原因。預測包含依據、樣本數、跨度及是否考慮作息。 |
-| `history_query` | 指定序列、7／14／30 天與可選日期。傳回有界的趨勢點、分段、每日統計、完整或部分覆蓋、選定日明細與資料版本。 |
+| `insights_get` | 指定來源，傳回各序列觀測時刻、目前可用指標與每項無法計算的原因。預測包含依據、樣本數、跨度及是否考慮作息。`series` 列出可選序列，`incompatible` 區分較新資料庫與一般讀取失敗。 |
+| `history_query` | 指定序列、7／14／30 天與可選日期。傳回有界的趨勢點、分段、每日統計、完整或部分覆蓋、選定日明細與資料版本。`periodAnchorMs` 由後端判斷同一週期。每日與每小時的 `reason` 區分缺樣本、無有效區間、涵蓋不足等情形。 |
 | `history_clear` | 明確指定單一來源或全部，缺參數即拒絕。回傳清除筆數與新資料版本，失敗不得顯示成功。 |
 | `agentcd://history-changed` | 只發失效通知與資料版本。畫面可見且查詢仍符合選項時才更新，拒絕過期回應。 |
 
