@@ -3,17 +3,35 @@ import type { Locale } from "../../i18n";
 
 export const kinds = ["day", "week", "month", "year", "career"] as const;
 export type Kind = (typeof kinds)[number];
-export type Filter = "all" | SourceId;
+export const sources = ["codex", "claudeCode", "claudeDesktop", "antigravity"] as const;
+export type Agent = typeof sources[number];
+export type Filter = "all" | Agent;
+export type Vendor = "claude" | "gpt" | "gemini";
+export const setting: Record<Agent, SourceId> = {
+  codex: "codex", claudeCode: "claude", claudeDesktop: "claude", antigravity: "antigravity",
+};
 export type Action = "copy" | "save" | "share";
-export const names = { codex: "Codex", claude: "Claude", antigravity: "Antigravity" };
+export const names = { codex: "Codex", claudeCode: "Claude Code", claudeDesktop: "Claude Desktop", antigravity: "Antigravity" };
+
+const sourceVendor: Record<string, Vendor> = {
+  Codex: "gpt", "Claude Code": "claude", "Claude Desktop": "claude", Antigravity: "gemini",
+};
+
+function vendorOf(model: string): Vendor | undefined {
+  if (model.startsWith("Claude")) return "claude";
+  if (model.startsWith("Gemini")) return "gemini";
+  if (/^(GPT|codex|Chat|o[134])/i.test(model)) return "gpt";
+}
 export function shareKind(page: string | null) {
   return kinds.find(kind => page === `share-${kind}`);
 }
 
 export interface Usage {
   date: string;
-  source: SourceId;
+  source: Agent;
+  missingTokens?: boolean;
   model: string | null;
+  models?: { name: string | null; output: number; cost: number | null }[];
   input: number;
   output: number;
   requests: number;
@@ -74,7 +92,9 @@ function append(map: Map<string, Row>, name: string, value: number, cost: number
 export function summarize(rows: Usage[], range: ReturnType<typeof period>, filter: Filter, unknown: string, others: string) {
   const agents = new Map<string, Row>();
   const models = new Map<string, Row>();
+  const vendors = new Map<string, Row>();
   const days = new Set<string>();
+  const missingTokens = new Set<string>();
   let start = range.start ?? range.end;
   let input = 0, output = 0, requests = 0, measuredMs = 0, measuredOutput = 0;
   let cost: number | null = 0;
@@ -89,20 +109,27 @@ export function summarize(rows: Usage[], range: ReturnType<typeof period>, filte
     measuredMs += r.measuredMs;
     measuredOutput += r.measuredOutput;
     append(agents, names[r.source], r.input + r.output, r.cost);
-    append(models, r.model ?? unknown, r.output, r.cost);
+    if (r.missingTokens || (!r.input && !r.output && r.requests)) missingTokens.add(names[r.source]);
+    const details = r.models?.length ? r.models : [{ name: r.model, output: r.output, cost: r.cost }];
+    for (const part of details) {
+      append(models, part.name ?? unknown, part.output, part.cost);
+      const vendor = part.name && vendorOf(part.name);
+      if (vendor) append(vendors, vendor, part.output, part.cost);
+    }
   }
   if (!days.size) return null;
   const rank = (a: Row, b: Row) => b.value - a.value || a.name.localeCompare(b.name);
   const byCost = (a: Row, b: Row) => (cost === null ? 0 : (b.cost ?? 0) - (a.cost ?? 0)) || rank(a, b);
   const champion = [...agents.values()].sort(byCost)[0].name;
   const model = [...models.values()].sort(byCost)[0].name;
+  const vendor = ([...vendors.values()].sort(byCost)[0]?.name as Vendor | undefined) ?? sourceVendor[champion];
   const breakdown = [...(filter === "all" ? agents : models).values()].sort(rank);
   if (breakdown.length > 4) {
     const extra = new Map<string, Row>();
     for (const row of breakdown.splice(3)) append(extra, others, row.value, row.cost);
     breakdown.push(...extra.values());
   }
-  return { start, end: range.end, total: input + output, input, output, requests, cost, champion, model,
+  return { start, end: range.end, total: input + output, input, output, requests, cost, champion, model, vendor, missingTokens,
     breakdown, days: days.size, span: 1 + (Date.parse(range.end) - Date.parse(start)) / 86400000,
     speed: measuredMs ? measuredOutput * 1000 / measuredMs : null };
 }

@@ -9,7 +9,7 @@ into the bundle. Also the fonts, icons, references and Microsoft components list
 Full texts come from each package's own license files; exceptions say where theirs come from.
 Components with identical full texts share one section.
 
-COMPONENT INDEX (374 components)
+COMPONENT INDEX (375 components)
 
 manual | Lucide | 1.55.0 | ISC
   Copyright (c) Lucide Icons and Contributors
@@ -22,6 +22,10 @@ manual | Resource Han Rounded | 0.990 | OFL-1.1
 manual | agent-speed | QUOTAS, METRICS, SHARE, prices v21, share-titles (93a5481) | MIT
   Copyright (c) 2026 zoefix
   [c61cb9e04bdd] MIT
+
+manual | @lobehub/icons-static-svg (Claude, Gemini, OpenAI) | 1.107.0 | MIT
+  Copyright (c) 2023 LobeHub
+  [db8d8147d12d] MIT
 
 manual | Douyin · Bilibili · Xiaohongshu icons | 2026-10-17 | CC BY 4.0 / Remix Icon License / CC0 1.0
   Streamline · Remix Design · Simple Icons
@@ -1897,7 +1901,7 @@ npm | vue | 3.5.44 | MIT
   Source: https://github.com/vuejs/core
   [10aeeaa8da38] LICENSE
 
-FULL LICENSE AND NOTICE TEXTS (235 distinct texts)
+FULL LICENSE AND NOTICE TEXTS (236 distinct texts)
 
 ========================================================================
 [008f1b11c6d1]
@@ -15868,6 +15872,32 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 Applies to: typenum 1.20.1 (LICENSE)
 ------------------------------------------------------------------------
 MIT OR Apache-2.0
+
+========================================================================
+[db8d8147d12d]
+Applies to: @lobehub/icons-static-svg (Claude, Gemini, OpenAI) 1.107.0 (MIT)
+------------------------------------------------------------------------
+MIT License
+
+Copyright (c) 2023 LobeHub
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ========================================================================
 [dec912e37f88]

@@ -1,6 +1,8 @@
 //! Read on demand. No response IDs, paths or user-provided labels cross the webview boundary.
 mod agy;
+pub mod artwork;
 pub mod export;
+mod history;
 mod logs;
 pub mod menu;
 mod pricing;
@@ -44,12 +46,35 @@ struct Response {
     tier: String,
 }
 
+// Claude files share a settings toggle and response ID namespace, but not a chart row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum Agent {
+    Codex,
+    ClaudeCode,
+    ClaudeDesktop,
+    Antigravity,
+}
+
+impl Agent {
+    fn source(self) -> SourceId {
+        match self {
+            Self::Codex => SourceId::Codex,
+            Self::ClaudeCode | Self::ClaudeDesktop => SourceId::Claude,
+            Self::Antigravity => SourceId::Antigravity,
+        }
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Usage {
     date: String,
-    source: SourceId,
+    source: Agent,
+    missing_tokens: bool,
     model: Option<&'static str>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    models: Vec<history::Model>,
     input: u64,
     output: u64,
     requests: u64,
@@ -74,7 +99,9 @@ struct Scan {
     now: i64,
     request: u64,
     seen: HashSet<(SourceId, String)>,
-    records: BTreeMap<(NaiveDate, SourceId, Option<&'static str>), Usage>,
+    records: BTreeMap<(NaiveDate, Agent, Option<&'static str>), Usage>,
+    saved: BTreeMap<(NaiveDate, Agent), Usage>,
+    deferred: Vec<(Agent, String, Response)>,
     partial: bool,
     older: bool,
 }
@@ -94,6 +121,8 @@ impl Scan {
             request,
             seen: HashSet::new(),
             records: BTreeMap::new(),
+            saved: BTreeMap::new(),
+            deferred: Vec::new(),
             partial: false,
             older: false,
         }
@@ -127,7 +156,27 @@ impl Scan {
         true
     }
 
-    fn count(&mut self, source: SourceId, key: String, response: Response) {
+    // Give the client with saved usage first claim on IDs copied across Claude transcripts.
+    fn claude(&mut self, agent: Agent, id: String, item: Response) {
+        let other = match agent {
+            Agent::ClaudeDesktop => Agent::ClaudeCode,
+            _ => Agent::ClaudeDesktop,
+        };
+        if let Some(date) = local_day(item.end) {
+            let covered = |client| {
+                self.saved
+                    .get(&(date, client))
+                    .is_some_and(|row| row.input + row.output > 0)
+            };
+            if !covered(agent) && covered(other) {
+                self.deferred.push((agent, id, item));
+                return;
+            }
+        }
+        self.count(agent, id, item);
+    }
+
+    fn count(&mut self, source: Agent, key: String, response: Response) {
         let Response {
             end,
             start,
@@ -150,7 +199,14 @@ impl Scan {
             self.older = true;
             return;
         }
-        if !self.seen.insert((source, key)) {
+        if !self.seen.insert((source.source(), key)) {
+            return;
+        }
+        if self
+            .saved
+            .get(&(date, source))
+            .is_some_and(|r| r.input + r.output > 0)
+        {
             return;
         }
         let day = date.to_string();
@@ -161,7 +217,9 @@ impl Scan {
             .or_insert_with(|| Usage {
                 date: day,
                 source,
+                missing_tokens: false,
                 model,
+                models: Vec::new(),
                 input: 0,
                 output: 0,
                 requests: 0,
@@ -182,7 +240,11 @@ impl Scan {
         }
     }
 
-    fn finish(self) -> Report {
+    fn finish(mut self) -> Report {
+        for (agent, id, response) in std::mem::take(&mut self.deferred) {
+            self.count(agent, id, response);
+        }
+        history::merge(&mut self);
         Report {
             rows: self.records.into_values().collect(),
             partial: self.partial,
@@ -203,6 +265,7 @@ pub fn collect(
     let _guard = SCANNING.lock().map_err(|_| "scanFailed")?;
     let mut scan = Scan::new(since, request);
     scan.progress = progress;
+    history::supplement(&mut scan, &sources);
     if sources.codex {
         if let Some(root) = paths::codex_home() {
             for dir in ["sessions", "archived_sessions"] {

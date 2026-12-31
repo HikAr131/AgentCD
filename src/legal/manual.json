@@ -24,6 +24,14 @@
     "texts": [{ "name": "MIT", "file": "src/legal/licenses/agent-speed-LICENSE.txt" }]
   },
   {
+    "id": "lobe-icons",
+    "name": "@lobehub/icons-static-svg (Claude, Gemini, OpenAI)",
+    "version": "1.107.0",
+    "license": "MIT",
+    "copyright": "Copyright (c) 2023 LobeHub",
+    "texts": [{ "name": "MIT", "file": "src/legal/licenses/lobe-icons-LICENSE.txt" }]
+  },
+  {
     "id": "platform-icons",
     "name": "Douyin · Bilibili · Xiaohongshu icons",
     "version": "2026-10-17",

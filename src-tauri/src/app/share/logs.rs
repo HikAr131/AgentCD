@@ -1,4 +1,4 @@
-use super::{Response, Scan, Tokens};
+use super::{Agent, Response, Scan, Tokens};
 use agentcd_core::{time::parse_iso8601_ms, SourceId};
 use memchr::{memchr, memmem};
 use serde::Deserialize;
@@ -105,8 +105,14 @@ struct Entry {
     uuid: Option<String>,
 }
 
+#[derive(Deserialize)]
+struct Origin {
+    entrypoint: String,
+}
+
 #[derive(Default)]
 struct Log {
+    claude: Option<Agent>,
     thread: String,
     created: Option<i64>,
     ordinal: Option<u64>,
@@ -120,6 +126,19 @@ struct Log {
 
 impl Log {
     fn line(&mut self, bytes: &[u8], source: SourceId, scan: &mut Scan) {
+        // The first top-level entrypoint applies to the entire file, even on a non-usage line.
+        if source == SourceId::Claude
+            && self.claude.is_none()
+            && memmem::find(bytes, b"\"entrypoint\"").is_some()
+        {
+            if let Ok(origin) = serde_json::from_slice::<Origin>(bytes) {
+                self.claude = Some(if origin.entrypoint.starts_with("claude-desktop") {
+                    Agent::ClaudeDesktop
+                } else {
+                    Agent::ClaudeCode
+                });
+            }
+        }
         let keys: &[&[u8]] = if source == SourceId::Claude {
             &[b"\"assistant\"", b"\"api-request\""]
         } else {
@@ -251,7 +270,7 @@ impl Log {
             _ => return,
         };
         scan.count(
-            source,
+            Agent::Codex,
             id,
             Response {
                 end,
@@ -323,7 +342,7 @@ fn parse(path: &Path, name: &str, source: SourceId, scan: &mut Scan) -> io::Resu
     }
     scan.partial |= !complete;
     for (id, item) in log.messages {
-        scan.count(source, id, item);
+        scan.claude(log.claude.unwrap_or(Agent::ClaudeCode), id, item);
     }
     Ok(())
 }

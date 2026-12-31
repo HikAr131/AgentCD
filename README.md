@@ -73,6 +73,8 @@ Get the files from [Releases](https://github.com/HikAr131/AgentCD/releases/lates
 
 **Local history is off by default.** In General, turn on recording to collect new quota readings. Keep 7, 14 or 30 days (default 30) and clear one source or all sources. Turning it off stops new samples. Old records expire on schedule. AgentCD stores the readings in `history.sqlite3` in its data folder, protected by your OS user permissions. It does not store account identifiers, conversations or window titles. Switching accounts can mix readings from the same local source.
 
+**Share card sources.** Claude Code and Claude Desktop are listed separately based on each transcript’s first `entrypoint`. Regular Desktop chats aren’t part of these logs. For past days AgentCD prefers local Agent Speed usage summaries when available. It uses raw logs for today and gaps. A dash means requests were recorded without token counts. The card uses a local Agent Speed character preview (art by [ZipZipPipe](https://genderswapai.com/)) or a vendor logo. AgentCD neither downloads nor redistributes character packs.
+
 Pace compares the fraction used with the elapsed fraction of the window. Heatmaps use observed changes in percentage points, skipping gaps, resets and unconfirmed intervals. A missing reset time or insufficient evidence can make an estimate unavailable. After a scheduled reset, AgentCD waits for a new reading.
 
 AgentCD only reads what these apps already leave on your computer, or runs their own official command. It never reads account credentials (passwords, login or refresh tokens, API keys, cookies), never calls a vendor's usage API itself and sends none of what it reads anywhere.

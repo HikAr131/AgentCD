@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch,
 import { call, nativeHost } from "../../bridge/host";
 import { Channel } from "@tauri-apps/api/core";
 import { settings } from "../../bridge/store";
-import { SOURCE_IDS } from "../../bridge/contract";
+import { artwork, type Artwork } from "./artwork";
 import { locale } from "../../i18n";
 import { shareText as m } from "../../i18n/share";
 import UiButton from "../../ui/UiButton.vue";
@@ -14,7 +14,7 @@ import UiSegmented from "../../ui/UiSegmented.vue";
 import UiSwitch from "../../ui/UiSwitch.vue";
 import { draw, resources } from "./card";
 import { exportCard } from "./export";
-import { kinds, localDate, names, period, rangeText, summarize, type Action, type Kind, type Filter, type Report } from "./report";
+import { kinds, localDate, names, period, rangeText, setting, sources as agents, summarize, type Action, type Kind, type Filter, type Report, type Vendor } from "./report";
 import pool from "./titles.json";
 
 const kind = defineModel<Kind>("kind", { required: true });
@@ -31,6 +31,8 @@ const notice = ref("");
 const canvas = ref<HTMLCanvasElement>();
 const ready = ref(false);
 const logo = shallowRef<HTMLImageElement>();
+const pictures = new Map<Vendor, Promise<Artwork>>();
+const picture = shallowRef<Artwork>();
 const showCost = ref(localStorage.getItem("share.cost") !== "hide");
 const titles = computed(() => pool[locale.value === "en" ? "en" : "zh-Hans"]);
 const draws = new Map<string, string[]>();
@@ -43,7 +45,7 @@ const label = computed(() => rangeText(range.value.start ?? summary.value?.start
 const canBack = computed(() => Boolean(range.value.start && result.value &&
   (result.value.older || result.value.rows.some(row => row.date < range.value.start!))));
 const sources = computed(() => {
-  const ids = SOURCE_IDS.filter(id => settings.value?.sources[id]);
+  const ids = agents.filter(id => settings.value?.sources[setting[id]]);
   if (kind.value === "career" && result.value) {
     const totals = (id: Filter) => result.value!.rows.reduce((n, r) => n + (r.source === id ? r.input + r.output : 0), 0);
     ids.sort((a, b) => totals(b) - totals(a));
@@ -95,6 +97,7 @@ async function read(force = false) {
 }
 
 function reload() {
+  pictures.clear();
   today.value = localDate();
   void read(true);
 }
@@ -113,12 +116,27 @@ watch(range, () => void read(), { immediate: true });
 watch(() => JSON.stringify(settings.value?.sources), (_, previous) => {
   if (previous) { filter.value = "all"; reload(); }
 });
+watch(() => summary.value?.vendor, async (vendor, _, onCleanup) => {
+  picture.value = undefined;
+  ready.value = false;
+  if (!vendor) return;
+  let current = true;
+  onCleanup(() => { current = false; });
+  if (!pictures.has(vendor)) pictures.set(vendor, artwork(vendor));
+  try {
+    const image = await pictures.get(vendor);
+    if (current) picture.value = image;
+  } catch {
+    pictures.delete(vendor);
+    if (current) failed.value = true;
+  }
+}, { immediate: true });
 watchEffect(() => {
   ready.value = false;
-  if (!summary.value || !canvas.value || !logo.value || failed.value) return;
+  if (!summary.value || !canvas.value || !logo.value || !picture.value || failed.value) return;
   try {
     draw(canvas.value, { report: summary.value, lang: locale.value, text: m.value,
-      kind: kind.value, filter: filter.value, showCost: showCost.value, title: title.value }, logo.value);
+      kind: kind.value, filter: filter.value, showCost: showCost.value, title: title.value }, logo.value, picture.value);
     ready.value = true;
   } catch { failed.value = true; }
 }, { flush: "post" });
@@ -174,8 +192,8 @@ onBeforeUnmount(() => {
       <div class="artwork" :aria-busy="loading">
         <canvas ref="canvas" width="1080" height="1350" v-show="ready && summary && !loading && !failed"
           role="img" :aria-label="summary ? [label, summary.total + ' Tokens', summary.champion, title[0], summary.model].join(' · ') : m.preview" />
-        <div v-if="!summary || failed || loading" class="empty" role="status">
-          <p>{{ status }}</p>
+        <div v-if="!summary || failed || loading || !picture" class="empty" role="status">
+          <p>{{ summary && !failed && !picture ? m.preparing : status }}</p>
           <small v-if="loading && files">{{ locale === "en" ? files + " files read" : "已读取 " + files + " 个文件" }}</small>
           <UiButton v-if="failed" @click="reload">{{ m.retry }}</UiButton>
           <small v-else-if="!loading && (result?.rows.length || result?.older)">{{ m.tryEarlier }}</small>
@@ -207,6 +225,7 @@ onBeforeUnmount(() => {
             :label="m.cost" @update:model-value="showCost = $event" />
         </div>
         <div class="notes">
+          <p v-if="summary?.missingTokens.size" class="partial">{{ m.requestsOnly }}</p>
           <p v-if="summary && summary.cost === null">{{ m.unavailable }}</p>
           <p v-else-if="showCost && summary">{{ m.pricing }}</p>
           <p>{{ m.private }}</p>

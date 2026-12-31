@@ -73,6 +73,10 @@ fn lookup(raw: &str) -> Option<&'static Model> {
     None
 }
 
+pub(super) fn display_name(raw: &str) -> Option<&'static str> {
+    lookup(raw).map(|m| m.name.as_str())
+}
+
 pub fn quote(raw: &str, tier: &str, day: &str, t: &Tokens) -> (Option<&'static str>, Option<f64>) {
     let Some(model) = lookup(raw) else {
         return (None, None);

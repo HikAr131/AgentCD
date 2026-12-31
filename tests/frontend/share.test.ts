@@ -30,13 +30,13 @@ describe("share periods", () => {
 describe("share summary", () => {
   const rows = [
     usage(), usage({ date: "2026-01-03" }),
-    usage({ source: "claude", model: "Claude", input: 12, cost: 5, measuredMs: 4000 }),
+    usage({ source: "claudeCode", model: "Claude", input: 12, cost: 5, measuredMs: 4000 }),
     usage({ date: "2026-01-05", cost: 500 }),
   ];
   it("counts calendar days once and weights output speed by duration", () => {
     const r = summarize(rows, career, "all", "?", "Other")!;
-    expect(r).toMatchObject({ days: 2, span: 3, champion: "Claude", total: 912, cost: 7, speed: 30, requests: 6 });
-    expect(r.breakdown.map(row => row.name)).toEqual(["Codex", "Claude"]);
+    expect(r).toMatchObject({ days: 2, span: 3, champion: "Claude Code", total: 912, cost: 7, speed: 30, requests: 6 });
+    expect(r.breakdown.map(row => row.name)).toEqual(["Codex", "Claude Code"]);
   });
   it("does not display a subtotal as a full cost", () => {
     const r = summarize([...rows, usage({ cost: null })], career, "all", "?", "Other")!;
@@ -48,5 +48,29 @@ describe("share summary", () => {
     const r = summarize([usage({ model: null, measuredMs: 0 })], career, "codex", "?", "Other")!;
     expect(r.speed).toBeNull();
     expect(r.breakdown[0]).toMatchObject({ name: "?", value: 100 });
+  });
+  it("keeps the two Claude clients separate and chooses artwork by combined model spend", () => {
+    const data = [
+      usage({ source: "claudeDesktop", cost: 4, input: 300, model: "Claude Opus 5.5" }),
+      usage({ source: "claudeCode", cost: 3, input: 500, model: "Claude Sonnet 4.6" }),
+      usage({ source: "codex", cost: 6, input: 200, model: "GPT-5.4" }),
+    ];
+    const all = summarize(data, career, "all", "?", "Other")!;
+    expect(all).toMatchObject({ champion: "Codex", vendor: "claude", total: 1300, cost: 13 });
+    expect(all.breakdown.map(row => row.name)).toEqual(["Claude Code", "Claude Desktop", "Codex"]);
+    expect(summarize(data, career, "claudeDesktop", "?", "Other")?.total).toBe(400);
+    expect(summarize(data, career, "claudeCode", "?", "Other")?.total).toBe(600);
+  });
+  it("uses historic model output without counting requests or tokens twice", () => {
+    const data = [usage({ source: "antigravity", model: null, models: [
+      { name: "Claude Opus 5.5", output: 60, cost: 0.8 },
+      { name: "Gemini 4 Neon", output: 40, cost: 0.2 },
+    ] })];
+    const r = summarize(data, career, "antigravity", "?", "Other")!;
+    expect(r).toMatchObject({ champion: "Antigravity", vendor: "claude", total: 400, requests: 2, cost: 1 });
+    expect(r.breakdown.map(row => row.value)).toEqual([60, 40]);
+    const missing = summarize([usage({ source: "claudeCode", input: 0, output: 0, model: null, cost: null })], career, "all", "?", "Other")!;
+    expect(missing.missingTokens.has("Claude Code")).toBe(true);
+    expect(missing.cost).toBeNull();
   });
 });

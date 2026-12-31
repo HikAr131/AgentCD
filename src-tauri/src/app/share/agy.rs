@@ -1,6 +1,5 @@
 //! Antigravity planner metadata only. Skip prompt and response fields by their wire lengths.
-use super::{Response, Scan, Tokens};
-use agentcd_core::SourceId;
+use super::{Agent, Response, Scan, Tokens};
 use rusqlite::{Connection, OpenFlags};
 use std::{
     collections::HashMap,
@@ -189,7 +188,7 @@ fn read(path: &Path, id: &str, scan: &mut Scan) -> rusqlite::Result<()> {
             .map(str::to_owned)
             .unwrap_or_else(|| format!("{id}:{idx}"));
         scan.count(
-            SourceId::Antigravity,
+            Agent::Antigravity,
             key,
             Response {
                 end,

@@ -91,6 +91,64 @@ fn agy_only_counts_completed_planner_usage_without_touching_the_store() {
 }
 
 #[test]
+fn first_entrypoint_classifies_all_messages_and_both_clients_share_deduplication() {
+    let dir = tempfile::tempdir().unwrap();
+    let reply = |id: &str| {
+        json!({
+            "timestamp":"2026-01-10T00:00:00Z","type":"assistant",
+            "message":{"id":id,"model":"claude-opus-5-5","usage":{"input_tokens":100}}
+        })
+    };
+    let write = |file: &str, lines: Vec<serde_json::Value>| {
+        fs::write(
+            dir.path().join(file),
+            lines
+                .iter()
+                .map(|line| line.to_string())
+                .collect::<Vec<_>>()
+                .join("\n"),
+        )
+        .unwrap();
+    };
+    write(
+        "a.jsonl",
+        vec![
+            reply("early"),
+            json!({"type":"user","entrypoint":"claude-desktop-3p"}),
+            json!({"entrypoint":"cli"}),
+            reply("late"),
+            reply("shared"),
+        ],
+    );
+    write(
+        "b.jsonl",
+        vec![
+            json!({"message":{"entrypoint":"claude-desktop"}}),
+            json!({"entrypoint":"cli"}),
+            json!({"entrypoint":"claude-desktop"}),
+            reply("cli"),
+            reply("shared"),
+        ],
+    );
+    write("c.jsonl", vec![reply("legacy")]);
+    write(
+        "d.jsonl",
+        vec![json!({"entrypoint":"claude-desktop"}), reply("desktop")],
+    );
+    let mut scan = Scan::new(None, 0);
+    logs::walk(dir.path(), SourceId::Claude, 0, &mut scan);
+    let result = scan.finish();
+    assert_eq!(result.rows.len(), 2);
+    assert_eq!(result.rows[0].source, Agent::ClaudeCode);
+    assert_eq!(result.rows[1].source, Agent::ClaudeDesktop);
+    assert!(result.rows[0].requests >= 2 && result.rows[1].requests >= 3);
+    assert_eq!(result.rows.iter().map(|r| r.input).sum::<u64>(), 600);
+    let serialized = serde_json::to_string(&result).unwrap();
+    assert!(serialized.contains("claudeDesktop") && serialized.contains("claudeCode"));
+    assert!(!serialized.contains("entrypoint"));
+}
+
+#[test]
 fn unknown_claude_speed_does_not_get_a_standard_rate() {
     let dir = tempfile::tempdir().unwrap();
     let line = json!({"timestamp":"2026-01-10T00:00:00Z","type":"assistant","message":{
@@ -125,14 +183,26 @@ fn local_smoke() {
         None,
     )
     .unwrap();
-    for source in SourceId::ALL {
-        let rows: Vec<_> = report.rows.iter().filter(|r| r.source == source).collect();
+    for source in [
+        Agent::ClaudeDesktop,
+        Agent::ClaudeCode,
+        Agent::Codex,
+        Agent::Antigravity,
+    ] {
+        let month = Local::now().format("%Y-%m").to_string();
+        let rows: Vec<_> = report
+            .rows
+            .iter()
+            .filter(|r| r.source == source && r.date.starts_with(&month))
+            .collect();
         eprintln!(
-            "{source:?} data={} model={} cost={} measured={}",
+            "{source:?} month_data={} model={} cost={} measured={} complete_prices={}",
             !rows.is_empty(),
-            rows.iter().any(|r| r.model.is_some()),
+            rows.iter()
+                .any(|r| r.model.is_some() || !r.models.is_empty()),
             rows.iter().any(|r| r.cost.is_some()),
-            rows.iter().any(|r| r.measured_ms > 0)
+            rows.iter().any(|r| r.measured_ms > 0),
+            !rows.is_empty() && rows.iter().all(|r| r.cost.is_some())
         );
     }
     assert!(!report.rows.is_empty());

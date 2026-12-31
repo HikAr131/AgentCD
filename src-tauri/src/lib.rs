@@ -233,6 +233,7 @@ pub fn run() {
             commands::insights_get,
             commands::history_query,
             commands::share_usage,
+            commands::share_character,
             commands::share_preview,
             commands::share_menu,
             commands::share_export,

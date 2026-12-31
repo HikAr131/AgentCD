@@ -392,14 +392,14 @@ export function createMockHost(search: string): MockHost {
           day.setDate(day.getDate() - i);
           const date = localDate(day);
           if ((i % 7) > 4) continue;
-          const sources = ["codex", "claude", "antigravity"] as const;
+          const sources = ["codex", "claudeCode", "claudeDesktop", "antigravity"] as const;
           for (const [j, source] of sources.entries()) {
-            if (!settings.sources[source]) continue;
-            const scale = (1 + i % 4) / (j + 1);
-            rows.push({ source, date, model: ["GPT-5.4", "Claude Opus 4.6", "Gemini 4 Neon"][j],
+            if (!settings.sources[source === "claudeCode" || source === "claudeDesktop" ? "claude" : source]) continue;
+            const scale = (1 + i % 4) * [0.31, 1, 0.96, 0.12][j];
+            rows.push({ source, date, model: ["GPT-5.4", "Claude Opus 4.6", "Claude Opus 5.5", "Gemini 4 Neon"][j],
               input: Math.round(845120 * scale), output: Math.round(41200 * scale),
               measuredOutput: Math.round(20100 * scale), measuredMs: Math.round(354000 * scale),
-              requests: Math.round(68 * scale), cost: 2.65 * scale });
+              requests: Math.round(68 * scale), cost: (source === "claudeDesktop" ? 3.15 : 2.65) * scale });
           }
         }
       }

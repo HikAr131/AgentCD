@@ -94,6 +94,20 @@ pub async fn share_usage(
 }
 
 #[tauri::command]
+pub async fn share_character(
+    window: tauri::WebviewWindow,
+    vendor: crate::app::share::artwork::Vendor,
+) -> Reply<tauri::ipc::Response> {
+    require_settings(window.label())?;
+    blocking(move || {
+        Ok(tauri::ipc::Response::new(
+            crate::app::share::artwork::pixels(vendor),
+        ))
+    })
+    .await
+}
+
+#[tauri::command]
 pub fn share_export(
     window: tauri::WebviewWindow,
     action: crate::app::share::export::Action,

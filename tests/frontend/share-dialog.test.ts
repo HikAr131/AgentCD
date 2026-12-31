@@ -15,6 +15,7 @@ vi.mock("../../src/views/share/card", () => ({
   resources: async () => new Image(),
 }));
 vi.mock("../../src/views/share/export", () => ({ exportCard: vi.fn(async () => true) }));
+vi.mock("../../src/views/share/artwork", () => ({ artwork: vi.fn(async () => ({ image: new Image(), figure: false })) }));
 
 const report: Report = {
   rows: [{ date: localDate(), source: "codex", model: "GPT-5.4", input: 850, output: 150,
