@@ -68,14 +68,16 @@ fn read(path: &Path, scan: &mut Scan, sources: &SourceToggles) -> rusqlite::Resu
     )?;
     db.pragma_update(None, "trusted_schema", false)?;
     db.pragma_update(None, "query_only", true)?;
+    // Agent Speed stores the sum of known prices alongside the unpriced request count.
     let mut totals = db.prepare(
         "SELECT day, SUM(input), SUM(output), SUM(requests), SUM(measured_output), SUM(measured_ms),
-            CASE WHEN MIN(CASE WHEN unpriced_requests=0 AND cost_micro_usd>=0 THEN 1 ELSE 0 END)=1
-                 THEN SUM(cost_micro_usd) END,
-            MAX(CASE WHEN input>0 OR output>0 THEN 0 ELSE 1 END)
+            SUM(CASE WHEN (input>0 OR output>0) AND cost_micro_usd>=0
+                     AND unpriced_requests>=0 AND unpriced_requests<requests THEN cost_micro_usd END),
+            MAX(CASE WHEN input>0 OR output>0 THEN 0 ELSE 1 END),
+            MAX(CASE WHEN unpriced_requests=0 AND cost_micro_usd>=0 THEN 0 ELSE 1 END)
          FROM contributions WHERE source=?1 AND day<?2 AND requests>0 GROUP BY day")?;
     let mut models = db.prepare(
-        "SELECT day, model, SUM(output), SUM(cost_micro_usd)
+        "SELECT day, model, SUM(output), SUM(CASE WHEN cost_micro_usd>=0 THEN cost_micro_usd END)
          FROM contribution_models WHERE source=?1 AND day<?2 AND day>=?3 AND requests>0
             AND length(model)<=256 GROUP BY day,model",
     )?;
@@ -123,7 +125,8 @@ fn read(path: &Path, scan: &mut Scan, sources: &SourceToggles) -> rusqlite::Resu
                 continue;
             }
             let missing_tokens = row.get::<_, bool>(7)?;
-            let cost = cost(row, 6)?.filter(|_| !missing_tokens);
+            let cost = cost(row, 6)?;
+            let partial_cost = missing_tokens || row.get::<_, bool>(8)?;
             saved.insert(
                 (date, agent),
                 Usage {
@@ -136,6 +139,7 @@ fn read(path: &Path, scan: &mut Scan, sources: &SourceToggles) -> rusqlite::Resu
                     output,
                     requests,
                     cost,
+                    partial_cost,
                     measured_output,
                     measured_ms,
                 },
@@ -186,12 +190,8 @@ pub(super) fn merge(scan: &mut Scan) {
         .retain(|(date, agent, _), _| !saved.contains_key(&(*date, *agent)));
     for ((date, agent), mut row) in saved {
         let output: u64 = row.models.iter().map(|m| m.output).sum();
-        let cost: Option<f64> = row.models.iter().map(|m| m.cost).sum();
-        if output != row.output
-            || row
-                .cost
-                .is_some_and(|total| cost.is_none_or(|v| (v - total).abs() > 0.000001))
-        {
+        let cost: f64 = row.models.iter().filter_map(|m| m.cost).sum();
+        if output != row.output || (cost - row.cost.unwrap_or_default()).abs() > 0.000001 {
             row.models.clear();
             scan.partial = true;
         }
@@ -202,6 +202,48 @@ pub(super) fn merge(scan: &mut Scan) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn known_history_cost_survives_unpriced_requests_within_and_across_rows() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("history.sqlite");
+        let db = Connection::open(&path).unwrap();
+        db.execute_batch("CREATE TABLE contributions(day,source,requests,input,output,measured_output,measured_ms,cost_micro_usd,unpriced_requests);
+            CREATE TABLE contribution_models(day,source,requests,model,output,cost_micro_usd);
+            INSERT INTO contributions VALUES
+            ('2026-01-01','codex',3,90,50,0,0,500000,1),
+            ('2026-01-01','codex',2,20,20,0,0,200000,0),
+            ('2026-01-01','codex',1,10,10,0,0,NULL,NULL),
+            ('2026-01-02','codex',1,10,10,0,0,0,1);
+            INSERT INTO contribution_models VALUES
+            ('2026-01-01','codex',5,'gpt-5.4',70,700000),
+            ('2026-01-01','codex',1,'unknown',10,NULL),
+            ('2026-01-02','codex',1,'unknown',10,0);").unwrap();
+        drop(db);
+        let mut scan = Scan::new(None, 0);
+        scan.now = 1_780_000_000_000;
+        read(
+            &path,
+            &mut scan,
+            &SourceToggles {
+                codex: true,
+                claude: false,
+                antigravity: false,
+            },
+        )
+        .unwrap();
+        let report = scan.finish();
+        assert!(!report.partial);
+        assert_eq!(report.rows.len(), 2);
+        let first = &report.rows[0];
+        assert_eq!(
+            (first.cost, first.requests, first.output),
+            (Some(0.7), 6, 80)
+        );
+        assert!(first.partial_cost);
+        assert_eq!(first.models.len(), 2);
+        assert!(report.rows[1].cost.is_none() && report.rows[1].partial_cost);
+    }
 
     #[test]
     fn past_agent_days_replace_raw_once_without_losing_current_or_missing_days() {
@@ -247,6 +289,7 @@ mod tests {
                     measured_ms: 0,
                     measured_output: 0,
                     cost: None,
+                    partial_cost: true,
                 },
             );
         }
@@ -280,9 +323,11 @@ mod tests {
         scan.claude(Agent::ClaudeCode, "copied".into(), sample());
         let report = scan.finish();
         assert_eq!(report.rows.len(), 5);
-        assert!(report.rows[0].missing_tokens && report.rows[0].cost.is_none());
+        assert!(report.rows[0].missing_tokens && report.rows[0].partial_cost);
+        assert_eq!(report.rows[0].cost, Some(0.015));
         assert_eq!(report.rows[0].requests, 5);
         assert_eq!(report.rows[1].cost, Some(0.5));
+        assert!(!report.rows[1].partial_cost);
         assert_eq!(report.rows[1].models.len(), 2);
         assert_eq!(report.rows[2].source, Agent::ClaudeDesktop);
         assert_eq!(report.rows[2].requests, 3);

@@ -175,7 +175,7 @@ export function draw(canvas: HTMLCanvasElement, card: Card, logoImage: HTMLImage
   c.letterSpacing = "0px";
   text(unit, 48 + width, 173, 28, "#ffffffc9", 54, 600);
   if (r.total) text(m.exact.replace("{n}", count(r.total)), 44, 201, 11.5, secondary);
-  if (priced) text(m.equiv + " " + money(r.cost!), 44, 228, 14.5, tint, 236, 700);
+  if (priced) text((r.partialCost ? m.subtotal : m.equiv) + " " + money(r.cost!), 44, 228, 14.5, tint, 236, 700);
 
   const y = priced ? 254 : 238;
   c.fillStyle = accent;
@@ -204,7 +204,7 @@ export function draw(canvas: HTMLCanvasElement, card: Card, logoImage: HTMLImage
     const w = priced ? 158 : 236;
     bar(44, base + 12, w, "#ffffff1e");
     if (total) bar(44, base + 12, w * item.value / total, color);
-    if (priced) text(money(item.cost!), 280, base + 17, 10, muted, 74, 600, "right");
+    if (priced && item.cost > 0) text(money(item.cost), 280, base + 17, 10, muted, 74, 600, "right");
   });
 
   const stats = [

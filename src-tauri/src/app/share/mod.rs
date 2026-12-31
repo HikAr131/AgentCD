@@ -79,6 +79,7 @@ struct Usage {
     output: u64,
     requests: u64,
     cost: Option<f64>,
+    partial_cost: bool,
     measured_ms: u64,
     measured_output: u64,
 }
@@ -223,14 +224,19 @@ impl Scan {
                 input: 0,
                 output: 0,
                 requests: 0,
-                cost: Some(0.0),
+                cost: None,
+                partial_cost: false,
                 measured_ms: 0,
                 measured_output: 0,
             });
         row.input += t.input;
         row.output += t.output;
         row.requests += 1;
-        row.cost = row.cost.zip(cost).map(|(sum, c)| sum + c);
+        if let Some(amount) = cost {
+            *row.cost.get_or_insert(0.0) += amount;
+        } else {
+            row.partial_cost = true;
+        }
         if let Some(ms) = start
             .and_then(|s| end.checked_sub(s))
             .filter(|dt| (100..=3_600_000).contains(dt) && t.output > 0)

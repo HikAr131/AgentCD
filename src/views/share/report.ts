@@ -36,6 +36,7 @@ export interface Usage {
   output: number;
   requests: number;
   cost: number | null;
+  partialCost?: boolean;
   measuredMs: number;
   measuredOutput: number;
 }
@@ -81,11 +82,11 @@ export function rangeText(start: string, end: string, lang: Locale) {
   return start === end ? format.format(new Date(start)) : format.formatRange(new Date(start), new Date(end));
 }
 
-type Row = { name: string; value: number; cost: number | null };
+type Row = { name: string; value: number; cost: number };
 function append(map: Map<string, Row>, name: string, value: number, cost: number | null) {
   const row = map.get(name) ?? { name, value: 0, cost: 0 };
   row.value += value;
-  row.cost = cost === null || row.cost === null ? null : row.cost + cost;
+  row.cost += cost ?? 0;
   map.set(name, row);
 }
 
@@ -97,7 +98,7 @@ export function summarize(rows: Usage[], range: ReturnType<typeof period>, filte
   const missingTokens = new Set<string>();
   let start = range.start ?? range.end;
   let input = 0, output = 0, requests = 0, measuredMs = 0, measuredOutput = 0;
-  let cost: number | null = 0;
+  let knownCost = 0, partialCost = false;
   for (const r of rows) {
     if (r.date > range.end || (range.start && r.date < range.start) || (filter !== "all" && filter !== r.source)) continue;
     if (r.date < start) start = r.date;
@@ -105,7 +106,8 @@ export function summarize(rows: Usage[], range: ReturnType<typeof period>, filte
     input += r.input;
     output += r.output;
     requests += r.requests;
-    cost = r.cost === null || cost === null ? null : cost + r.cost;
+    knownCost += r.cost ?? 0;
+    partialCost ||= r.cost === null || !!r.partialCost;
     measuredMs += r.measuredMs;
     measuredOutput += r.measuredOutput;
     append(agents, names[r.source], r.input + r.output, r.cost);
@@ -119,7 +121,8 @@ export function summarize(rows: Usage[], range: ReturnType<typeof period>, filte
   }
   if (!days.size) return null;
   const rank = (a: Row, b: Row) => b.value - a.value || a.name.localeCompare(b.name);
-  const byCost = (a: Row, b: Row) => (cost === null ? 0 : (b.cost ?? 0) - (a.cost ?? 0)) || rank(a, b);
+  // Compare in the same micro-USD units as the saved daily amounts.
+  const byCost = (a: Row, b: Row) => Math.round(b.cost * 1e6) - Math.round(a.cost * 1e6) || rank(a, b);
   const champion = [...agents.values()].sort(byCost)[0].name;
   const model = [...models.values()].sort(byCost)[0].name;
   const vendor = ([...vendors.values()].sort(byCost)[0]?.name as Vendor | undefined) ?? sourceVendor[champion];
@@ -129,7 +132,8 @@ export function summarize(rows: Usage[], range: ReturnType<typeof period>, filte
     for (const row of breakdown.splice(3)) append(extra, others, row.value, row.cost);
     breakdown.push(...extra.values());
   }
-  return { start, end: range.end, total: input + output, input, output, requests, cost, champion, model, vendor, missingTokens,
+  return { start, end: range.end, total: input + output, input, output, requests, champion, model, vendor, missingTokens,
+    cost: knownCost > 0 ? knownCost : null, partialCost: partialCost || missingTokens.size > 0,
     breakdown, days: days.size, span: 1 + (Date.parse(range.end) - Date.parse(start)) / 86400000,
     speed: measuredMs ? measuredOutput * 1000 / measuredMs : null };
 }

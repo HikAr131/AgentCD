@@ -38,10 +38,31 @@ describe("share summary", () => {
     expect(r).toMatchObject({ days: 2, span: 3, champion: "Claude Code", total: 912, cost: 7, speed: 30, requests: 6 });
     expect(r.breakdown.map(row => row.name)).toEqual(["Codex", "Claude Code"]);
   });
-  it("does not display a subtotal as a full cost", () => {
-    const r = summarize([...rows, usage({ cost: null })], career, "all", "?", "Other")!;
-    expect(r.cost).toBeNull();
-    expect(r.champion).toBe("Codex");
+  it("keeps priced contributions, ranking agents and artwork by known API value", () => {
+    const data = [...rows, usage({ cost: null })];
+    const r = summarize(data, career, "all", "?", "Other")!;
+    expect(r).toMatchObject({ cost: 7, partialCost: true, champion: "Claude Code", vendor: "claude" });
+    expect(r.breakdown.map(row => row.cost)).toEqual([2, 5]);
+    expect(summarize(data, career, "claudeCode", "?", "Other")).toMatchObject({ cost: 5, partialCost: false });
+    expect(summarize(data, career, "codex", "?", "Other")).toMatchObject({ cost: 2, partialCost: true });
+  });
+  it("breaks equal known micro-dollar amounts by usage, not floating point residue", () => {
+    const data = [
+      usage({ cost: 0.1 }), usage({ cost: 0.2, date: "2026-01-03" }), usage({ cost: null }),
+      usage({ source: "claudeCode", model: "Claude Opus 5.5", cost: 0.3, input: 2000, output: 600 }),
+    ];
+    expect(summarize(data, career, "all", "?", "Other")).toMatchObject({ champion: "Claude Code", vendor: "claude" });
+  });
+  it("preserves partial daily tallies and folds only known prices into Other", () => {
+    const data = [usage({ cost: 4, partialCost: true, models: [
+      { name: "A", output: 31, cost: 1 }, { name: "B", output: 30, cost: 1 },
+      { name: "C", output: 20, cost: 1 }, { name: "D", output: 10, cost: null },
+      { name: "E", output: 9, cost: 1 },
+    ] })];
+    const r = summarize(data, career, "codex", "?", "Other")!;
+    expect(r).toMatchObject({ cost: 4, partialCost: true });
+    expect(r.breakdown.at(-1)).toEqual({ name: "Other", value: 19, cost: 1 });
+    expect(summarize([usage({ cost: 0 })], career, "all", "?", "Other")!.cost).toBeNull();
   });
   it("does not fabricate empty periods, models or speeds", () => {
     expect(summarize(rows, career, "antigravity", "?", "Other")).toBeNull();

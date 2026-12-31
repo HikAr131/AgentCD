@@ -29,6 +29,29 @@ afterEach(() => {
 });
 
 describe("stats preview", () => {
+  it.each([0.03, null])("keeps the annual cost switch operable even with gaps (known amount %s)", async amount => {
+    localStorage.setItem("share.cost", "hide");
+    vi.mocked(call).mockResolvedValueOnce({ ...report, partial: true, rows: [
+      { ...report.rows[0], cost: amount },
+      { ...report.rows[0], source: "claudeCode", input: 0, output: 0, missingTokens: true, cost: null },
+    ] });
+    const view = mount(ShareDialog, { props: { kind: "year" } });
+    try {
+      await flushPromises();
+      const toggle = view.get('[role="switch"]');
+      expect(toggle.attributes("disabled")).toBeUndefined();
+      expect(toggle.attributes("aria-checked")).toBe("false");
+      await toggle.trigger("click");
+      expect(toggle.attributes("aria-checked")).toBe("true");
+      expect(localStorage.getItem("share.cost")).toBe("show");
+      expect(vi.mocked(draw).mock.lastCall?.[1]).toMatchObject({ showCost: true,
+        report: { cost: amount, partialCost: true } });
+      await toggle.trigger("click");
+      expect(localStorage.getItem("share.cost")).toBe("hide");
+      expect(vi.mocked(draw).mock.lastCall?.[1].showCost).toBe(false);
+    } finally { view.unmount(); }
+  });
+
   it("keeps the new period when a slow previous read finishes later", async () => {
     let done!: (data: Report) => void;
     vi.mocked(call).mockReturnValueOnce(new Promise<Report>(resolve => { done = resolve; }))

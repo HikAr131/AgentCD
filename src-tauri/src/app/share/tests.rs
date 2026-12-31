@@ -149,6 +149,38 @@ fn first_entrypoint_classifies_all_messages_and_both_clients_share_deduplication
 }
 
 #[test]
+fn a_missing_rate_does_not_erase_known_cost_in_the_same_model_day() {
+    let mut scan = Scan::new(None, 0);
+    for (key, tier) in [
+        ("a", "other"),
+        ("b", "standard"),
+        ("c", "other"),
+        ("d", "standard"),
+    ] {
+        scan.count(
+            Agent::Codex,
+            key.into(),
+            Response {
+                end: 1_780_000_000_000,
+                start: None,
+                tokens: Tokens {
+                    input: 1000,
+                    ..Default::default()
+                },
+                model: "gpt-5.4".into(),
+                tier: tier.into(),
+            },
+        );
+    }
+    let report = scan.finish();
+    assert_eq!(report.rows.len(), 1);
+    let row = &report.rows[0];
+    assert!(row.partial_cost);
+    assert_eq!(row.requests, 4);
+    assert_eq!(row.cost, Some(0.005));
+}
+
+#[test]
 fn unknown_claude_speed_does_not_get_a_standard_rate() {
     let dir = tempfile::tempdir().unwrap();
     let line = json!({"timestamp":"2026-01-10T00:00:00Z","type":"assistant","message":{
@@ -202,8 +234,15 @@ fn local_smoke() {
                 .any(|r| r.model.is_some() || !r.models.is_empty()),
             rows.iter().any(|r| r.cost.is_some()),
             rows.iter().any(|r| r.measured_ms > 0),
-            !rows.is_empty() && rows.iter().all(|r| r.cost.is_some())
+            !rows.is_empty() && rows.iter().all(|r| r.cost.is_some() && !r.partial_cost)
         );
     }
+    let year = Local::now().format("%Y-").to_string();
+    let mut annual = report.rows.iter().filter(|r| r.date.starts_with(&year));
+    eprintln!(
+        "Current year: has_amount={} has_gaps={}",
+        annual.clone().any(|r| r.cost.is_some_and(|c| c > 0.0)),
+        annual.any(|r| r.partial_cost || r.cost.is_none())
+    );
     assert!(!report.rows.is_empty());
 }

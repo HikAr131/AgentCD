@@ -20,8 +20,8 @@
 - 使用者開啟預覽才讀取已啟用來源的本機用量。Codex 讀取工作階段與封存的 JSONL（含 zstd），Claude Code 讀取 projects 下的 JSONL，Antigravity 以唯讀模式讀取對話資料庫的用量欄位。讀不到或有尚未合併的 WAL 時提示可能不完整。不寫回來源，不呼叫廠商 API，不依賴或擴充自選的額度歷史資料庫。關閉預覽即取消尚未完成的讀取。
 - Claude Code 與 Claude Desktop 共用額度開關和去重範圍。戰績依每份記錄第一個頂層 `entrypoint` 分列，以 `claude-desktop` 起頭的歸 Desktop，其餘含無標記的歸 Code。一般桌面聊天不在這類用量檔內。
 - 0.0.6 起，Agent Speed 已留在本機的 `history.sqlite` 只讀取啟用來源的每日用量和模型統計。按來源及日期整組使用，不疊加原始記錄。今天、缺少的日期，以及只有請求數但原始檔有 Token 的日期，用原始檔補足。沒有可用 Token 時顯示「—」。不讀帳號、主機、路徑或專案資料表，不建立備份或副本。
-- Rust 於本機依回應識別去重，按本地日期、來源、已知模型彙總。未識別的模型不顯示原字串。單張圖有任一筆缺少可核對的費率或 Token 就隱藏金額。金額取自歷史的 API 估值或內建美元費率，與訂閱帳單無關。平均速度只採計有可用起訖時間的輸出。
-- 依 [agent-speed 的 SHARE 規格](https://github.com/zoefix/agent-speed/blob/93a5481d4d847afc45c952e21e8a576588eb25c4/spec/SHARE.md)及 METRICS 製作。取自同一版的 prices v21 與中英文稱號節選依 MIT 授權列入聲明。預覽與匯出共用 1080 × 1350 畫布。按模型廠商加總選擇右側角色，費用不全時按輸出量，無可辨識模型時依 MVP 來源。只讀本機已安裝的 Agent Speed 角色包（Claude、GPT、Gemini）的靜態預覽，無法使用時顯示廠商 Logo。角色圖不下載、不入庫、不隨程式散布。保留 AgentCD 頁尾，只有使用者主動選擇分享對象才會送出。
+- Rust 於本機依回應識別去重，按本地日期、來源、已知模型彙總。未識別的模型不顯示原字串。0.0.7 起依 Agent Speed 的方式加總可核對的金額，缺價請求不抵銷其他金額。未定價或缺少 Token 時標示「API 等值小计」，沒有正金額的項目不列金額。費用開關只控制顯示，與是否有缺價記錄無關。金額取自歷史的 API 估值或內建美元費率，與訂閱帳單無關。平均速度只採計有可用起訖時間的輸出。
+- 依 [agent-speed 的 SHARE 規格](https://github.com/zoefix/agent-speed/blob/93a5481d4d847afc45c952e21e8a576588eb25c4/spec/SHARE.md)及 METRICS 製作。取自同一版的 prices v21 與中英文稱號節選依 MIT 授權列入聲明。預覽與匯出共用 1080 × 1350 畫布。依已知 API 等值最高的來源選 MVP，同額按 Token 用量。按模型廠商加總已知金額選擇右側角色，同額按輸出量，無可辨識模型時依 MVP 來源。只讀本機已安裝的 Agent Speed 角色包（Claude、GPT、Gemini）的靜態預覽，無法使用時顯示廠商 Logo。角色圖不下載、不入庫、不隨程式散布。保留 AgentCD 頁尾，只有使用者主動選擇分享對象才會送出。
 
 ## 1. 目標
 

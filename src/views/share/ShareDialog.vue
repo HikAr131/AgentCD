@@ -221,13 +221,15 @@ onBeforeUnmount(() => {
         </div>
         <div class="line">
           {{ m.cost }}
-          <UiSwitch :model-value="showCost && summary?.cost != null" :disabled="summary?.cost == null || !!busy"
+          <UiSwitch :model-value="showCost" :disabled="!summary || !!busy"
             :label="m.cost" @update:model-value="showCost = $event" />
         </div>
         <div class="notes">
           <p v-if="summary?.missingTokens.size" class="partial">{{ m.requestsOnly }}</p>
-          <p v-if="summary && summary.cost === null">{{ m.unavailable }}</p>
-          <p v-else-if="showCost && summary">{{ m.pricing }}</p>
+          <template v-if="showCost && summary">
+            <p v-if="summary.cost === null">{{ m.unavailable }}</p>
+            <p v-else>{{ summary.partialCost ? m.partialPricing : m.pricing }}</p>
+          </template>
           <p>{{ m.private }}</p>
           <p v-if="result?.partial" class="partial">{{ m.partial }}</p>
         </div>
