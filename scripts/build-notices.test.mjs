@@ -162,7 +162,7 @@ test("every listed exception names a source and says why", () => {
 
 test("the hand-kept components load with their full texts", () => {
   const manual = collectManual();
-  assert.deepEqual(manual.map((item) => item.id), ["lucide", "resource-han-rounded", "agent-speed", "platform-icons", "fontisto-github", "webview2-bootstrapper"]);
+  assert.deepEqual(manual.map((item) => item.id), ["lucide", "resource-han-rounded", "agent-speed", "lobe-icons", "platform-icons", "fontisto-github", "webview2-bootstrapper"]);
   for (const item of manual) for (const document of item.documents) assert.ok(document.text.length > 20, `${item.id} ${document.name}`);
 });
 
