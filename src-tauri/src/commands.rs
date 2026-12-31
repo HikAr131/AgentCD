@@ -82,6 +82,39 @@ pub async fn insights_get(window: tauri::WebviewWindow, source: SourceId) -> Rep
 }
 
 #[tauri::command]
+pub async fn share_usage(
+    window: tauri::WebviewWindow,
+    since: Option<String>,
+    progress: tauri::ipc::Channel<u32>,
+) -> Reply<crate::app::share::Report> {
+    require_settings(window.label())?;
+    let sources = window.state::<Shared>().settings().sources;
+    let request = crate::app::share::next_request();
+    blocking(move || crate::app::share::collect(since, sources, request, Some(progress))).await
+}
+
+#[tauri::command]
+pub fn share_export(
+    window: tauri::WebviewWindow,
+    action: crate::app::share::export::Action,
+    name: String,
+    data: String,
+) -> Reply<bool> {
+    require_settings(window.label())?;
+    crate::app::share::export::run(&window, action, name, data)
+}
+
+#[tauri::command]
+pub fn share_preview(window: tauri::WebviewWindow, open: bool) -> Reply<()> {
+    require_settings(window.label())?;
+    crate::app::orb::share_preview(window.app_handle(), open);
+    if !open {
+        crate::app::share::next_request();
+    }
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn history_query(
     window: tauri::WebviewWindow,
     query: HistoryQuery,
@@ -330,6 +363,7 @@ pub async fn window_show(app: AppHandle, target: String, page: Option<String>) -
         "settings" => {
             let page = match page.as_deref() {
                 None => None,
+                Some(page) if crate::app::share::menu::IDS.contains(&page) => Some(page),
                 Some(
                     page @ ("overview" | "history" | "habits" | "notifications" | "general"
                     | "sources" | "about"),
@@ -424,6 +458,7 @@ pub fn toggle_orb(app: &AppHandle) {
 fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let settings = app.state::<Shared>().settings();
     let text = i18n::menu(i18n::resolve(settings.language));
+    let share = crate::app::share::menu::build(app, i18n::resolve(settings.language))?;
     let open = MenuItem::with_id(app, "open", text.open_panel, true, None::<&str>)?;
     let orb_text = if settings.orb_visible {
         text.hide_orb
@@ -444,11 +479,33 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         )?;
         Menu::with_items(
             app,
-            &[&open, &orb, &item, &settings_item, &separator, &quit],
+            &[
+                &open,
+                &share,
+                &orb,
+                &item,
+                &settings_item,
+                &separator,
+                &quit,
+            ],
         )
     } else {
-        Menu::with_items(app, &[&open, &orb, &settings_item, &separator, &quit])
+        Menu::with_items(
+            app,
+            &[&open, &share, &orb, &settings_item, &separator, &quit],
+        )
     }
+}
+
+#[tauri::command]
+pub fn share_menu(window: tauri::WebviewWindow) -> Reply<()> {
+    if !matches!(window.label(), windows::PANEL | windows::SETTINGS) {
+        return Err(code("denied"));
+    }
+    let lang = i18n::resolve(window.state::<Shared>().settings().language);
+    let menu = crate::app::share::menu::build(window.app_handle(), lang)
+        .map_err(|_| code("menuFailed"))?;
+    window.popup_menu(&menu).map_err(|_| code("menuFailed"))
 }
 
 #[tauri::command]
@@ -474,6 +531,9 @@ pub fn popup_app_menu(app: &AppHandle) {
 
 pub fn on_menu_event(app: &AppHandle, id: &str) {
     match id {
+        id if crate::app::share::menu::IDS.contains(&id) => {
+            windows::show_settings(app, Some(id));
+        }
         "open" => {
             let anchor = windows::orb_rect(app).map(Anchor::Orb);
             windows::show_panel(app, anchor);

@@ -18,7 +18,7 @@
   {
     "id": "agent-speed",
     "name": "agent-speed",
-    "version": "spec/QUOTAS.md",
+    "version": "QUOTAS, METRICS, SHARE, prices v21, share-titles (93a5481)",
     "license": "MIT",
     "copyright": "Copyright (c) 2026 zoefix",
     "texts": [{ "name": "MIT", "file": "src/legal/licenses/agent-speed-LICENSE.txt" }]

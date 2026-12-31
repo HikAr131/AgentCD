@@ -2,7 +2,9 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { attempt, setFailureReporter } from "../../app/actions";
 import { requestFeedbackElsewhere } from "../../app/feedback";
-import { fitPanel, hidePanel, onPanelShown, quitApp, refresh, showWindow } from "../../bridge/commands";
+import { fitPanel, hidePanel, onPanelShown, quitApp, refresh, showShareMenu, showWindow } from "../../bridge/commands";
+import { shareText } from "../../i18n/share";
+import { shareKind } from "../share/report";
 import {
   anyRefreshing,
   appState,
@@ -34,6 +36,10 @@ const scrolled = ref(false);
 const loaded = computed(() => appState.value !== null);
 const orbVisible = computed(() => settings.value?.orbVisible ?? false);
 const m = messages;
+function openShare() {
+  const kind = shareKind("share-" + localStorage.getItem("share.kind")) ?? "day";
+  return showWindow("settings", `share-${kind}`);
+}
 
 let observer: ResizeObserver | null = null;
 let lastHeight = 0;
@@ -107,7 +113,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="frame" class="panel">
+  <div ref="frame" class="panel" @contextmenu.prevent="attempt(m.failure.window, showShareMenu)">
     <header ref="header" class="panel__head" :class="{ 'is-scrolled': scrolled }">
       <h1 class="panel__title"><img :src="logoUrl" width="24" height="24" alt="" />{{ m.app.name }}</h1>
       <UiIconButton
@@ -176,6 +182,11 @@ onBeforeUnmount(() => {
         icon="home"
         :label="m.settings.nav.overview"
         @click="attempt(m.failure.window, () => showWindow('settings', 'overview'))"
+      />
+      <UiIconButton
+        icon="export"
+        :label="shareText.title"
+        @click="attempt(m.failure.window, openShare)"
       />
       <UiIconButton
         icon="settings"

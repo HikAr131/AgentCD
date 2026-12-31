@@ -113,6 +113,7 @@ fn icon_size(app: &AppHandle) -> u32 {
 fn build_menu(app: &AppHandle, lang: Lang, orb_visible: bool) -> tauri::Result<Menu<tauri::Wry>> {
     let text = i18n::menu(lang);
     let open = MenuItem::with_id(app, "open", text.open_panel, true, None::<&str>)?;
+    let share = super::share::menu::build(app, lang)?;
     let orb = MenuItem::with_id(
         app,
         "orb",
@@ -145,6 +146,7 @@ fn build_menu(app: &AppHandle, lang: Lang, orb_visible: bool) -> tauri::Result<M
             app,
             &[
                 &open,
+                &share,
                 &orb,
                 &expand,
                 &group,
@@ -162,6 +164,7 @@ fn build_menu(app: &AppHandle, lang: Lang, orb_visible: bool) -> tauri::Result<M
             app,
             &[
                 &open,
+                &share,
                 &orb,
                 &group,
                 &overview,

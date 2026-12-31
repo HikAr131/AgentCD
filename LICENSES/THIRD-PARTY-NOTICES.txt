@@ -19,7 +19,7 @@ manual | Resource Han Rounded | 0.990 | OFL-1.1
   Copyright © 2018—2022 Cyano Hao. Portions © 2014-2021 Adobe
   [dabab88a86ca] SIL Open Font License 1.1
 
-manual | agent-speed | spec/QUOTAS.md | MIT
+manual | agent-speed | QUOTAS, METRICS, SHARE, prices v21, share-titles (93a5481) | MIT
   Copyright (c) 2026 zoefix
   [c61cb9e04bdd] MIT
 
@@ -11629,7 +11629,7 @@ SOFTWARE.
 
 ========================================================================
 [c61cb9e04bdd]
-Applies to: agent-speed spec/QUOTAS.md (MIT)
+Applies to: agent-speed QUOTAS, METRICS, SHARE, prices v21, share-titles (93a5481) (MIT)
 ------------------------------------------------------------------------
 MIT License
 

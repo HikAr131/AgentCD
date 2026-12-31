@@ -105,6 +105,7 @@ export const SETTINGS_PAGES = [
   "overview", "history", "habits", "notifications", "sources", "general", "about",
 ] as const;
 export type SettingsPage = (typeof SETTINGS_PAGES)[number];
+export type Destination = SettingsPage | `share-${import("../views/share/report").Kind}`;
 
 export type ExternalLinkId =
   | "douyin"
@@ -192,5 +193,5 @@ export const EVENTS = {
 } as const;
 
 export interface NavigatePayload {
-  page: SettingsPage;
+  page: Destination;
 }

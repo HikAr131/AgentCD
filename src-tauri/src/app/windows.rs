@@ -396,6 +396,7 @@ pub fn show_settings(app: &AppHandle, page: Option<&str>) -> bool {
                 if let WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
                     save_main(&handle);
+                    let _ = handle.emit_to(SETTINGS, "agentcd://settings-hidden", ());
                     let _ = handle.hide();
                 } else if matches!(event, WindowEvent::Focused(false)) {
                     save_main(&handle);

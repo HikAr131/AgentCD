@@ -26,18 +26,25 @@ tauri-plugin-autostart = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
-rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled"] }
+rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled", "blob"] }
 open = "5"
 sys-locale = "0.3"
+memchr = "2"
+ruzstd = "0.9"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 base64 = "0.22"
 ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 url = "2"
 
 [target.'cfg(windows)'.dependencies]
+windows-collections = "0.2"
 sha2 = "0.10.9"
 winreg = "0.55"
 windows = { version = "0.61", features = [
+    "ApplicationModel_DataTransfer",
+    "Storage_Streams",
+    "Win32_System_WinRT",
+    "Win32_UI_Controls_Dialogs",
     "Win32_Foundation",
     "Win32_Graphics_Direct2D",
     "Win32_Graphics_Direct2D_Common",
@@ -58,7 +65,9 @@ windows = { version = "0.61", features = [
 windows-numerics = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2-app-kit = { version = "0.3", default-features = false, features = ["NSWorkspace", "NSRunningApplication", "NSWindow", "libc"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSWorkspace", "NSRunningApplication", "NSWindow", "NSView", "NSSavePanel", "NSPanel", "NSApplication", "NSResponder", "NSImage", "NSSharingService", "NSPasteboard", "libc"] }
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSArray", "NSData", "NSGeometry", "NSString", "NSURL"] }
 tauri-plugin-notification = "2"
 
 [dev-dependencies]

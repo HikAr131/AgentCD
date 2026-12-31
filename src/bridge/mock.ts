@@ -7,7 +7,7 @@ import {
   type LanguagePreference,
   type QuotaWindow,
   type Settings,
-  type SettingsPage,
+  type Destination,
   type SettingsPatch,
   type SourceId,
   type SourceState,
@@ -15,6 +15,7 @@ import {
   type UpdateStatus,
 } from "./contract";
 import type { MockHost } from "./host";
+import { localDate, shareKind, type Usage } from "../views/share/report";
 
 // Browser-only stand-in for the Rust shell. The numbers are this machine's real readings from
 // 2026-11-27 (PLAN 2); every timestamp is shifted by (now - capture time) so the countdowns look
@@ -352,7 +353,7 @@ export function createMockHost(search: string): MockHost {
     return settings;
   }
 
-  function navigate(target: string, page?: SettingsPage) {
+  function navigate(target: string, page?: Destination) {
     const next = new URLSearchParams(window.location.search);
     next.set("view", target);
     if (page) next.set("page", page);
@@ -374,12 +375,36 @@ export function createMockHost(search: string): MockHost {
     window_show: (args) =>
       navigate(
         String(args.target),
-        args.target === "settings" ? pick(args.page as string, SETTINGS_PAGES, "overview") : undefined,
+        args.target === "settings" ? (shareKind(String(args.page)) ? args.page as Destination : pick(args.page as string, SETTINGS_PAGES, "overview")) : undefined,
       ),
     panel_hide: () => undefined,
     panel_fit: (args) => emit("mock://panel-fit", args.height),
     orb_fit: () => undefined,
     orb_menu: () => undefined,
+    share_menu: () => navigate("settings", "share-day"),
+    share_preview: () => undefined,
+    share_usage: ({ since }) => {
+      if (scenario === "error") throw new Error("scanFailed");
+      const rows: Usage[] = [];
+      if (scenario === "ok") {
+        for (let i = 0; i < 43; i++) {
+          const day = new Date();
+          day.setDate(day.getDate() - i);
+          const date = localDate(day);
+          if ((i % 7) > 4) continue;
+          const sources = ["codex", "claude", "antigravity"] as const;
+          for (const [j, source] of sources.entries()) {
+            if (!settings.sources[source]) continue;
+            const scale = (1 + i % 4) / (j + 1);
+            rows.push({ source, date, model: ["GPT-5.4", "Claude Opus 4.6", "Gemini 4 Neon"][j],
+              input: Math.round(845120 * scale), output: Math.round(41200 * scale),
+              measuredOutput: Math.round(20100 * scale), measuredMs: Math.round(354000 * scale),
+              requests: Math.round(68 * scale), cost: 2.65 * scale });
+          }
+        }
+      }
+      return { rows: rows.filter(r => !since || r.date >= String(since)), partial: false, older: rows.some(r => r.date < String(since ?? "")) };
+    },
     orb_interaction: () => undefined,
     insights_get: ({ source }) => ({
       version: 0,

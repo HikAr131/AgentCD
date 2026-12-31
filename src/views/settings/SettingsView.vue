@@ -4,7 +4,7 @@ import logoUrl from "../../assets/brand/logo-64.png";
 import { setFailureReporter } from "../../app/actions";
 import { currentWindow, initialSettingsPage } from "../../app/environment";
 import { requestFeedback, watchPendingFeedback } from "../../app/feedback";
-import { onNavigate, refresh } from "../../bridge/commands";
+import { onNavigate, refresh, showShareMenu } from "../../bridge/commands";
 import type { SettingsPage } from "../../bridge/contract";
 import { updatedAgo } from "../../logic/time";
 import { connect, anyRefreshing, settings, now, enabledSources } from "../../bridge/store";
@@ -25,6 +25,10 @@ import DisclaimerPage from "./DisclaimerPage.vue";
 import FeedbackDialog from "./FeedbackDialog.vue";
 import GeneralPage from "./GeneralPage.vue";
 import SourcesPage from "./SourcesPage.vue";
+import ShareDialog from "../share/ShareDialog.vue";
+import { shareKind, type Kind } from "../share/report";
+import { shareText } from "../../i18n/share";
+import { subscribe } from "../../bridge/host";
 
 const m = messages;
 const latest = computed(() => {
@@ -35,6 +39,9 @@ const latest = computed(() => {
   return at ? updatedAgo(at, now.value, m.value) : null;
 });
 const page = ref<SettingsPage>(initialSettingsPage());
+const share = ref<Kind | undefined>(shareKind(new URLSearchParams(location.search).get("page")));
+const shareSession = ref(0);
+const lastKind = ref<Kind>(shareKind("share-" + localStorage.getItem("share.kind")) ?? "day");
 const subpage = ref<"disclaimer" | null>(null);
 const feedbackOpen = ref(false);
 const scroller = ref<HTMLElement | null>(null);
@@ -54,6 +61,7 @@ const title = computed(() =>
 );
 
 async function go(next: SettingsPage) {
+  share.value = undefined;
   page.value = next;
   subpage.value = null;
   await nextTick();
@@ -77,7 +85,14 @@ function onNavKey(event: KeyboardEvent, index: number) {
 
 onMounted(async () => {
   setFailureReporter(requestFeedback);
-  disposers.push(watchPendingFeedback(), await onNavigate(({ page: next }) => void go(next)));
+  disposers.push(watchPendingFeedback(), await onNavigate(({ page: next }) => {
+    if (next.startsWith("share-")) {
+      if (share.value === shareKind(next)) shareSession.value++;
+      share.value = shareKind(next);
+    }
+    else void go(next as SettingsPage);
+  }));
+  disposers.push(await subscribe("agentcd://settings-hidden", () => { share.value = undefined; }));
   await Promise.all([connect(), connectUpdate()]);
 });
 
@@ -153,6 +168,14 @@ onBeforeUnmount(() => {
         <div class="paper">
           <div class="heading">
             <h1>{{ title }}</h1>
+            <UiIconButton
+              v-if="page === 'overview' || page === 'history'"
+              class="share-action"
+              icon="export"
+              :label="shareText.title"
+              @click="share = lastKind"
+              @contextmenu.prevent="attempt(m.failure.window, showShareMenu)"
+            />
             <span v-if="page === 'overview' && latest" class="last-update">{{ latest }}</span>
             <UiIconButton
               v-if="page === 'overview' || page === 'sources'"
@@ -177,6 +200,7 @@ onBeforeUnmount(() => {
     </main>
 
     <FeedbackDialog v-model:open="feedbackOpen" />
+    <ShareDialog v-if="share" :key="shareSession" v-model:kind="share" @picked="lastKind = $event" @close="share = undefined" />
     <UiToastHost />
   </div>
 </template>
@@ -340,6 +364,10 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   min-height: 36px;
   margin-bottom: 20px;
+}
+.share-action {
+  margin-left: var(--space-2);
+  margin-right: auto;
 }
 .last-update {
   margin-left: auto;

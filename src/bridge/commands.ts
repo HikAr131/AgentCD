@@ -24,7 +24,7 @@ import {
   type NavigatePayload,
   type SavedDiagnostics,
   type Settings,
-  type SettingsPage,
+  type Destination,
   type SettingsPatch,
   type SourceId,
   type UpdateStatus,
@@ -38,12 +38,13 @@ export const getState = () => call<AppState>("state_get");
 export const refresh = (source?: SourceId) => call<void>("refresh", source ? { source } : {});
 export const getSettings = () => call<Settings>("settings_get");
 export const patchSettings = (patch: SettingsPatch) => call<Settings>("settings_patch", { patch });
-export const showWindow = (target: WindowTarget, page?: SettingsPage) =>
+export const showWindow = (target: WindowTarget, page?: Destination) =>
   call<void>("window_show", page ? { target, page } : { target });
 export const hidePanel = () => call<void>("panel_hide");
 export const fitPanel = (height: number) => call<void>("panel_fit", { height });
 export const fitOrb = (width: number, height: number) => call<void>("orb_fit", { width, height });
 export const showOrbMenu = () => call<void>("orb_menu");
+export const showShareMenu = () => call<void>("share_menu");
 export const openExternal = (id: ExternalLinkId) => call<void>("external_open", { id });
 export const openLogs = () => call<void>("logs_open");
 export const saveDiagnostics = (note: string) => call<SavedDiagnostics>("diagnostics_save", { note });

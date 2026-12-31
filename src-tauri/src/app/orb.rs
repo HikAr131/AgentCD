@@ -45,6 +45,7 @@ struct State {
     press: Option<Press>,
     focus: bool,
     menu: bool,
+    sharing: bool,
     ready: bool,
     view: Option<View>,
     rect: Option<Rect>,
@@ -63,6 +64,7 @@ impl State {
             press: None,
             focus: false,
             menu: false,
+            sharing: false,
             ready: false,
             view: None,
             rect: None,
@@ -271,6 +273,36 @@ pub(super) fn measure(app: &AppHandle, size: Pair) {
 }
 
 pub struct MenuGuard(AppHandle);
+
+pub fn share_preview(app: &AppHandle, open: bool) {
+    if let Some(controller) = app.try_state::<Controller>() {
+        lock(&controller.state).sharing = open;
+        let _ = controller.wake.try_send(());
+    }
+}
+
+fn preview_bounds(app: &AppHandle) -> Option<Rect> {
+    let window = app.get_webview_window(windows::SETTINGS)?;
+    if !window.is_focused().ok()? || !window.is_visible().ok()? {
+        return None;
+    }
+    let origin = window.inner_position().ok()?;
+    let size = window.inner_size().ok()?;
+    let scale = window.scale_factor().ok()?;
+    let width = (838.0 * scale).min(f64::from(size.width));
+    let height = (680.0 * scale).min(f64::from(size.height));
+    Some(Rect {
+        x: f64::from(origin.x) + (f64::from(size.width) - width) / 2.0,
+        y: f64::from(origin.y) + (f64::from(size.height) - height) / 2.0,
+        width,
+        height,
+    })
+}
+
+fn overlaps(a: Rect, b: Rect) -> bool {
+    a.x < b.right() && b.x < a.right() && a.y < b.bottom() && b.y < a.bottom()
+}
+
 pub fn hold_menu(app: &AppHandle) -> MenuGuard {
     let controller = app.state::<Controller>();
     lock(&controller.state).menu = true;
@@ -438,13 +470,23 @@ fn tick(app: &AppHandle) -> Duration {
         state.press.is_some() || (auto_hide && state.anchor.is_some_and(|p| p.dock.is_some()))
     };
     let mouse = (enabled && needs_pointer).then(|| cursor(app)).flatten();
+    let sharing = lock(&controller.state).sharing;
+    let preview = sharing.then(|| preview_bounds(app)).flatten();
     let mut state = lock(&controller.state);
     let interacting = state.press.is_some()
         || state.focus
         || state.menu
         || panel
         || (enabled && (tracking || auto_hide) && native_menu_open());
-    let visible = (enabled && state.ready)
+    let obstructs = preview.is_some_and(|bounds| {
+        state
+            .anchor
+            .zip(state.screen())
+            .is_some_and(|(anchor, screen)| {
+                overlaps(bounds, anchor.rect(screen, state.size, false))
+            })
+    });
+    let visible = (enabled && state.ready && !obstructs)
         .then(|| state.visible(mode, front, &sources, interacting))
         .flatten();
     let Some(mut view) = visible else {
@@ -559,6 +601,24 @@ fn set_visible(window: &WebviewWindow, visible: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn preview_only_covers_intersecting_gauges() {
+        let preview = Rect {
+            x: 101.,
+            y: 53.,
+            width: 838.,
+            height: 616.,
+        };
+        let orb = Rect {
+            x: 784.,
+            y: 593.,
+            width: 96.,
+            height: 56.,
+        };
+        assert!(overlaps(preview, orb));
+        assert!(!overlaps(preview, Rect { x: 939., ..orb }));
+        assert!(!overlaps(preview, Rect { y: 700., ..orb }));
+    }
     const WORK: Rect = Rect {
         x: 0.,
         y: 0.,

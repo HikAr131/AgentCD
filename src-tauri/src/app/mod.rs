@@ -13,6 +13,7 @@ pub mod paths;
 pub mod placement;
 pub mod readers;
 pub mod settings;
+pub mod share;
 pub mod state;
 pub mod taskbar;
 pub mod toast;
